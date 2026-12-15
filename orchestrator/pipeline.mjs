@@ -1,6 +1,9 @@
 // One node build: sandbox -> agent -> commit -> provenance -> scan -> push -> preview.
 // Emits BuildEvents (shared/types.ts) as it goes; returns the full record for logging/mock data.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { describe, parseSarif, parseOss, changedLines, attributeIssues, countIssues, colorFor } from './parse.mjs';
 
 // Every command gets this PATH so globally installed CLIs are found.
@@ -37,24 +40,31 @@ echo "node $(node -v) | claude $(claude --version 2>/dev/null) | snyk $(snyk --v
 `;
 }
 
-/** Start server.js with an empty environment (no keys) and resolve to whether it answers. */
-export async function startApp(sbx) {
-  // Kill anything the agent left running (it would hold :3000 and carries the agent's API key env).
-  // Pattern is anchored so it can't match this bash -c command line itself.
-  await sh(sbx, 'pkill -f "^node server.js" || true', { allowFail: true });
-  await sbx.commands.run(PATH_PREFIX + 'env -i PATH="$PATH" HOME="$HOME" PORT=3000 node server.js > /tmp/app.log 2>&1', {
-    cwd: sbx.appDir,
-    background: true,
+/**
+ * Build the app (`npm run build` = vite build, which is the health check) and copy dist/ back as a
+ * base64 tarball over stdout, so it works with any sandbox adapter. Extracted to
+ * <previewDir>/<nodeId>/ and served by the game server at /preview/<nodeId>/.
+ */
+export async function buildApp(sbx, cfg, nodeId) {
+  const build = await sh(sbx, 'npm run build --silent 2>&1 | tail -15', { allowFail: true, timeoutMs: 180_000 });
+  const ok = await sh(sbx, 'test -f dist/index.html', { allowFail: true });
+  if (ok.exitCode !== 0) return { healthy: false, previewUrl: null, log: build.stdout.trim().split('\n').slice(-3).join(' ') };
+  const tar = await sh(sbx, 'tar czf - -C dist . | base64 | tr -d "\\n"', { timeoutMs: 60_000 });
+  const dir = path.resolve(cfg.previewDir, nodeId);
+  await extract(Buffer.from(tar.stdout.trim(), 'base64'), dir);
+  return { healthy: true, previewUrl: `/preview/${nodeId}/` };
+}
+
+function extract(tgz, dir) {
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  return new Promise((resolve, reject) => {
+    const tar = spawn('tar', ['xzf', '-', '-C', dir]);
+    let err = '';
+    tar.stderr.on('data', (d) => { err += d; });
+    tar.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`tar exit ${code}: ${err.slice(0, 200)}`))));
+    tar.stdin.end(tgz);
   });
-  const previewUrl = sbx.previewUrl(3000);
-  const healthy = (async () => {
-    for (let i = 0; i < 15; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      try { if ((await fetch(previewUrl)).ok) return true; } catch {}
-    }
-    return false;
-  })();
-  return { previewUrl, healthy };
 }
 
 /** Fresh sandbox with the repo checked out at `ref`. */
@@ -168,7 +178,7 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
   // Reinstall only if this node changed dependencies (setup already installed the parent's).
   const pkgChanged = (await sh(sbx, `git diff --name-only ${parent} HEAD -- package.json package-lock.json`, { allowFail: true })).stdout.trim() !== '';
   if (pkgChanged) await sh(sbx, 'npm install --silent', { allowFail: true, timeoutMs: 120_000 });
-  const app = await startApp(sbx);
+  const app = buildApp(sbx, cfg, nodeId); // runs alongside the scans
 
   // Scan. Exit code 1 means issues found. Dependency scan only when package files changed.
   const snykEnv = { envs: { SNYK_TOKEN: cfg.snykToken || '' }, allowFail: true, timeoutMs: 180_000 };
@@ -201,11 +211,9 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
     tick(push.exitCode === 0 ? `pushed ${branch}` : `push failed: ${(push.stderr || '').slice(0, 200)}`);
   }
 
-  const healthy = await app.healthy;
-  if (!healthy) {
-    const log = await sh(sbx, 'tail -20 /tmp/app.log', { allowFail: true });
-    tick(`app not healthy: ${log.stdout.trim().split('\n').pop() || ''}`);
-  }
+  const built = await app;
+  const healthy = built.healthy;
+  tick(healthy ? 'build passed' : `build failed: ${built.log?.slice(0, 200) || ''}`);
 
   const provenance = {
     sessionId,
@@ -220,11 +228,13 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
     costUsd: summary?.total_cost_usd,
     agentSeconds,
   };
-  emit({ type: 'result', nodeId, commitSha: sha, previewUrl: app.previewUrl, snyk, provenance });
+  emit({ type: 'result', nodeId, commitSha: sha, previewUrl: built.previewUrl, snyk, provenance });
   status(healthy ? 'ready' : 'broken');
+  // The preview is served from disk now, so the sandbox is no longer needed.
+  if (!cfg.keepSandbox) await sbx.kill().catch(() => {});
 
   return {
-    nodeId, prompt, parent, branch, commitSha: sha, sandboxId: sbx.sandboxId, previewUrl: app.previewUrl,
+    nodeId, prompt, parent, branch, commitSha: sha, sandboxId: sbx.sandboxId, previewUrl: built.previewUrl,
     healthy, color: colorFor(healthy, snyk), agentSeconds,
     totalSeconds: Number(((Date.now() - t0) / 1000).toFixed(1)),
     snyk, provenance, checkpoint,

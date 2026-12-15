@@ -21,6 +21,7 @@ import http from 'node:http';
 import express from 'express';
 import { Server } from 'socket.io';
 import { createGame, GameError } from './game.mjs';
+import { buildLocally } from './previews.mjs';
 
 dotenv.config({ quiet: true });
 dotenv.config({ path: '.env.local', quiet: true });
@@ -120,6 +121,10 @@ const rest = (fn) => async (req, res) => {
 app.post('/api/ask', rest(({ question }) => ask(question)));
 app.post('/api/next', rest(() => game.next()));
 
+// Built apps: every build's dist/ at /preview/<id>/, the playground's main at /preview/main/.
+const PREVIEW_DIR = process.env.PREVIEW_DIR || 'state/previews';
+app.use('/preview', express.static(path.resolve(PREVIEW_DIR), { extensions: ['html'] }));
+
 // The screens (Sean's web/ app), built with Vite. SPA fallback for /screen and /.
 const dist = path.resolve('web/dist');
 if (fs.existsSync(dist)) {
@@ -132,4 +137,10 @@ if (fs.existsSync(dist)) {
 server.listen(PORT, () => {
   log(`forkcast server on http://localhost:${PORT}  (phones: ${info().joinUrl})`);
   log(`room ${game.room.code}, phase ${game.room.phase}, round ${game.room.round}`);
+  // Build the starting app so the trunk has a preview. Not awaited: the game is usable meanwhile.
+  if (process.env.PLAYGROUND_REPO) {
+    buildLocally({ repo: process.env.PLAYGROUND_REPO, previewDir: PREVIEW_DIR, log })
+      .then(({ previewUrl, commitSha }) => game.setMain({ previewUrl, commitSha }))
+      .catch((err) => log(`could not build main preview: ${err.message}`));
+  }
 });

@@ -16,7 +16,9 @@
 //   MAX_LIVE_SANDBOXES (default 8; Vercel Hobby allows 10 at once)
 //   MEMORY = file (default, state/memory.jsonl) | cognee (COGNEE_URL) | none. Or pass opts.memory ({ recall, remember, add }).
 
-import { runBuild, prepareSandbox, startApp, sandboxName, branchName } from './pipeline.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { runBuild, prepareSandbox, buildApp, sandboxName, branchName } from './pipeline.mjs';
 import { createFileMemory } from './memory/file.mjs';
 import { createCogneeMemory } from './memory/cognee.mjs';
 
@@ -24,9 +26,9 @@ const PREFIX = 'fc-';
 const MIN_AGE_TO_EVICT_MS = 3 * 60_000; // never evict a sandbox that may still be building elsewhere
 
 const RULES = [
-  'You are editing a small Express guestbook app in this folder.',
+  'You are editing a small Vite + React guestbook app in this folder (see CLAUDE.md).',
   'Make the smallest change that fully implements the request.',
-  'Keep `node server.js` working on process.env.PORT.',
+  'Keep `npm run build` passing. No backend or server code.',
   'Do not touch .git, .claude, .entire or CLAUDE.md. Do not commit or push.',
   'Finish in under 10 edits.',
 ].join(' ');
@@ -82,6 +84,8 @@ export function createOrchestrator(opts = {}) {
     sandboxTimeoutMs: 30 * 60_000,
     agentTimeoutMs: 240_000,
     maxLive: Number(env.MAX_LIVE_SANDBOXES || 8),
+    previewDir: env.PREVIEW_DIR || 'state/previews',  // built apps, served at /preview/<id>/
+    keepSandbox: env.KEEP_SANDBOX === '1',            // default: stop each sandbox once its build is copied
     memory: memoryFor(env, opts.memory),
     ...agentConfig(env),
   };
@@ -139,13 +143,18 @@ export function createOrchestrator(opts = {}) {
     /** Frees the node's sandbox. Its code stays on branch node/<id>, so resume can rebuild it. */
     pause: stop,
 
-    /** Fresh sandbox from branch node/<id>, app started. Returns the new preview URL. */
+    /** Preview URL for a node: its saved build, or rebuilt from branch node/<id> if missing. */
     async resume(nodeId) {
+      if (fs.existsSync(path.resolve(cfg.previewDir, nodeId, 'index.html'))) return `/preview/${nodeId}/`;
       await makeRoom();
       const { sbx } = await prepareSandbox(await Sandbox(), cfg, nodeId, branchName(nodeId));
-      const app = await startApp(sbx);
-      if (!(await app.healthy)) throw new Error(`node ${nodeId} resumed but app is not healthy`);
-      return app.previewUrl;
+      try {
+        const built = await buildApp(sbx, cfg, nodeId);
+        if (!built.healthy) throw new Error(`node ${nodeId} no longer builds: ${built.log}`);
+        return built.previewUrl;
+      } finally {
+        await sbx.kill().catch(() => {});
+      }
     },
 
     /** Same as pause for now; the branch is kept on GitHub. */
