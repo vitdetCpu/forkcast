@@ -1,5 +1,5 @@
-// Local Docker stand-in for the novita-sandbox `Sandbox` API, covering only what spike.mjs uses.
-// Enable with LOCAL_SANDBOX=1. Costs nothing; the preview URL is http://localhost:<port>.
+// Local Docker sandbox adapter (SANDBOX=local). Free; preview URL is http://127.0.0.1:<port>,
+// so it's for development only. Image: sandbox/Dockerfile (docker build -t forkcast-sandbox sandbox).
 //
 // Secrets are passed to `docker exec` as `-e NAME` (value read from the docker client's env),
 // so they never appear in process argv. No host directories are mounted into the container.
@@ -12,7 +12,7 @@ const IMAGE = process.env.LOCAL_SANDBOX_IMAGE || (imageExists('forkcast-sandbox'
 function imageExists(name) {
   try { execFileSync('docker', ['image', 'inspect', name], { stdio: 'ignore' }); return true; } catch { return false; }
 }
-const USER = 'user'; // mirrors /home/user in the Novita base template
+const USER = 'user';
 
 class CommandExitError extends Error {
   constructor(exitCode, stdout, stderr) {
@@ -37,17 +37,35 @@ function execArgs(container, cmd, { envs = {}, cwd, detach = false }) {
 }
 
 class LocalSandbox {
+  homeDir = `/home/${USER}`;
+  appDir = `/home/${USER}/app`;
+
   constructor(container) {
     this.sandboxId = container;
     this.commands = { run: (cmd, opts) => this.#run(cmd, opts) };
   }
 
-  static async create(_template, { metadata = {} } = {}) {
-    const name = `forkcast-${metadata.nodeId || Date.now().toString(36)}`;
+  static async create({ name = `fc-${Date.now().toString(36)}` } = {}) {
+    await (await LocalSandbox.connect(name))?.kill(); // a stale one from an earlier attempt
     docker(['run', '-d', '--name', name, '-p', '127.0.0.1::3000', IMAGE, 'sleep', 'infinity']);
     docker(['exec', '-u', 'root', name, 'bash', '-c',
       `id -u ${USER} >/dev/null 2>&1 || useradd -m -d /home/${USER} -s /bin/bash ${USER}; chmod 1777 /tmp`]);
     return new LocalSandbox(name);
+  }
+
+  /** Existing container by name, or null. */
+  static async connect(name) {
+    try { docker(['container', 'inspect', name]); return new LocalSandbox(name); } catch { return null; }
+  }
+
+  /** Running containers whose name starts with prefix: [{ name, createdAt }]. */
+  static async listLive(prefix) {
+    const out = docker(['ps', '--filter', `name=^${prefix}`, '--format', '{{.Names}}']);
+    if (!out) return [];
+    return out.split('\n').map((name) => ({
+      name,
+      createdAt: Date.parse(docker(['container', 'inspect', '-f', '{{.Created}}', name])),
+    }));
   }
 
   #run(cmd, { envs = {}, cwd, timeoutMs = 60_000, onStdout, background = false } = {}) {
@@ -74,13 +92,9 @@ class LocalSandbox {
     });
   }
 
-  getHost(port) {
-    // `docker port` prints e.g. "127.0.0.1:55012"
-    return docker(['port', this.sandboxId, `${port}/tcp`]).split('\n')[0];
-  }
-
   previewUrl(port) {
-    return `http://${this.getHost(port)}`;
+    // `docker port` prints e.g. "127.0.0.1:55012"
+    return `http://${docker(['port', this.sandboxId, `${port}/tcp`]).split('\n')[0]}`;
   }
 
   async kill() {
