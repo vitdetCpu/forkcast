@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { useRoom } from '../useRoom';
 import { useSecondsLeft, clock, Qr } from '../ui';
 import type { ViewPhase } from '../view';
+import { Lobby } from './Lobby';
+import { Submit } from './Submit';
 
 const PHASE_LABEL: Record<ViewPhase, string> = {
   lobby: 'Join the game', submit: 'Ideas', build: 'Building', merge: 'Merging',
@@ -34,13 +36,15 @@ export function Screen() {
         <span className="brand">FORK<b>CAST</b></span>
         <span className="phase">{room.round > 0 ? `Round ${room.round} · ` : ''}{PHASE_LABEL[room.phase]}</span>
         <span className="spacer" />
-        {left !== null && <span className={`timer${left <= 10 ? ' low' : ''}`}>⏱ {clock(left)}</span>}
+        {left !== null && room.phase !== 'submit' && <span className={`timer${left <= 10 ? ' low' : ''}`}>⏱ {clock(left)}</span>}
         <span className="room">Room<strong>{room.code}</strong></span>
         {room.phase !== 'lobby' && <Qr text={joinUrl} className="mini-qr" />}
       </header>
 
       <main className="screen-body">
-        <div className="connecting">{PHASE_LABEL[room.phase]}</div>
+        {room.phase === 'lobby' && <Lobby room={room} joinUrl={joinUrl} />}
+        {room.phase === 'submit' && <Submit room={room} />}
+        {(room.phase === 'build' || room.phase === 'merge') && <div className="connecting">{PHASE_LABEL[room.phase]}</div>}
       </main>
 
       <footer className="footer">
