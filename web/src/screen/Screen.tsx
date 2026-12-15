@@ -1,0 +1,57 @@
+import { useEffect } from 'react';
+import { useRoom } from '../useRoom';
+import { useSecondsLeft, clock, Qr } from '../ui';
+import type { ViewPhase } from '../view';
+
+const PHASE_LABEL: Record<ViewPhase, string> = {
+  lobby: 'Join the game', submit: 'Ideas', build: 'Building', merge: 'Merging',
+};
+
+export function Screen() {
+  const api = useRoom();
+  const { room, info, connected } = api;
+  const left = useSecondsLeft(room?.phaseEndsAt ?? null);
+
+  // Host advances with → or N (keyboard on the demo laptop).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input, textarea')) return;
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'n') api.next();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [api]);
+
+  if (!room) {
+    return <div className="screen"><div className="connecting">{connected ? 'Loading the room…' : 'Connecting to the game…'}</div></div>;
+  }
+
+  const joinUrl = info?.joinUrl ?? `${location.origin}/?room=${room.code}`;
+
+  return (
+    <div className="screen">
+      <header className="topbar">
+        <span className="brand">FORK<b>CAST</b></span>
+        <span className="phase">{room.round > 0 ? `Round ${room.round} · ` : ''}{PHASE_LABEL[room.phase]}</span>
+        <span className="spacer" />
+        {left !== null && <span className={`timer${left <= 10 ? ' low' : ''}`}>⏱ {clock(left)}</span>}
+        <span className="room">Room<strong>{room.code}</strong></span>
+        {room.phase !== 'lobby' && <Qr text={joinUrl} className="mini-qr" />}
+      </header>
+
+      <main className="screen-body">
+        <div className="connecting">{PHASE_LABEL[room.phase]}</div>
+      </main>
+
+      <footer className="footer">
+        <span className="stat memory">🧠 Memories<strong>{room.stats.memories}</strong></span>
+        <span className="stat">Merged<strong>{room.stats.merged}</strong></span>
+        <span className="stat">Issues caught<strong>{room.stats.issues}</strong></span>
+        <span className="spacer" />
+        {api.mock && <span className="mock-tag">Mock room</span>}
+        {!connected && <span className="mock-tag">Reconnecting…</span>}
+        <button className="host-next" onClick={() => api.next()}>Next ▸</button>
+      </footer>
+    </div>
+  );
+}
