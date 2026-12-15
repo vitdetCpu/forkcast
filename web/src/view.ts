@@ -94,6 +94,35 @@ function cardStatus(n: TreeNode & NodeExtras): CardStatus {
   return s as CardStatus;
 }
 
+/** Ticker lines go on a projector: turn tool calls and shell commands into short human steps. */
+export function humanStep(raw: string): string {
+  const line = raw.split('\n')[0].trim();
+  const cmd = line.match(/^Bash \$\s*(.*)$/)?.[1];
+  if (cmd !== undefined) {
+    if (/\b(vite build|npm run build)\b/.test(cmd)) return 'Building with vite';
+    if (/\b(npm|pnpm|yarn) (install|i|add)\b/.test(cmd)) {
+      const pkg = cmd.match(/(?:install|add)\s+(?:--?\S+\s+)*([@\w][\w./@-]*)/)?.[1];
+      return pkg ? `Installing ${pkg}` : 'Installing packages';
+    }
+    if (/\bsnyk\b/.test(cmd)) return 'Scanning with Snyk';
+    if (/^(cd \S+ && )?git\b/.test(cmd)) return 'Saving the work with git';
+    if (/\b(curl|node|npm (run )?(dev|start|preview))\b/.test(cmd)) return 'Trying the app';
+    if (/\b(find|ls|cat|grep|rg|head|tree)\b/.test(cmd)) return 'Looking around the code';
+    return 'Running a command';
+  }
+  const tool = line.match(/^(Read|Edit|Write|MultiEdit)\s+(\S+)/);
+  if (tool) {
+    const file = tool[2].replace(/^.*\/(?=[^/]+$)/, '');
+    return `${{ Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing' }[tool[1]]} ${file}`;
+  }
+  if (/^(ToolSearch|TodoWrite|Glob|Grep)\b/.test(line)) return 'Planning the change';
+  const sandbox = line.match(/^sandbox ready/i);
+  if (sandbox) return 'Sandbox ready';
+  const snyk = line.match(/^snyk:\s*(\d+) new/i);
+  if (snyk) return snyk[1] === '0' ? 'Snyk: no new issues' : `Snyk: ${snyk[1]} new issue${snyk[1] === '1' ? '' : 's'}`;
+  return line.length > 80 ? `${line.slice(0, 77)}…` : line;
+}
+
 const total = (c?: Counts) => (c ? c.high + c.medium + c.low : 0);
 
 export function toneOf(status: CardStatus, snyk?: TreeNode['snyk'], merge?: MergeStep): Tone {
@@ -115,7 +144,7 @@ export function toCard(n: TreeNode & NodeExtras): Card {
     prompt: n.prompt,
     status,
     tone: toneOf(status, n.snyk, n.merge),
-    ticker: n.ticker ?? [],
+    ticker: (n.ticker ?? []).map(humanStep),
     memories: n.memory?.recalled ?? n.provenance?.memory?.recalled ?? [],
     applied: n.memory?.applied ?? n.provenance?.memory?.applied,
     prNumber: n.prNumber,

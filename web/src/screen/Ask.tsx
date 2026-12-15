@@ -26,6 +26,7 @@ function friendly(error?: string): string {
   if (!error) return 'Forkcast could not answer that.';
   if (/memory is off/i.test(error)) return 'Memory is off on the game server, so there is nothing to ask yet.';
   if (/ask a question/i.test(error)) return 'Type a question first.';
+  if (/fetch failed|ECONNREFUSED|timed? ?out|not answer/i.test(error)) return 'Memory is not reachable right now. Try again in a moment.';
   return 'Forkcast could not answer that. Try asking another way.';
 }
 
