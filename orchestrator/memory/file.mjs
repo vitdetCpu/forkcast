@@ -1,4 +1,4 @@
-// Simple persistent team memory: one JSON line per memory in data/memory.jsonl, keyword recall.
+// Simple persistent team memory: one JSON line per memory in state/memory.jsonl, keyword recall.
 // Same interface as the Cognee adapter, so it can be swapped in with MEMORY=cognee.
 //
 //   memory.recall({ prompt })  -> [{ text, source: 'round'|'checkpoint'|'snyk', ref }]
@@ -47,7 +47,7 @@ export function memoriesFromRecord(r) {
   return out;
 }
 
-export function createFileMemory({ file = path.resolve('data/memory.jsonl'), limit = 4 } = {}) {
+export function createFileMemory({ file = path.resolve('state/memory.jsonl'), limit = 4 } = {}) {
   const load = () => {
     try {
       return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));

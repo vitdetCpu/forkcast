@@ -53,7 +53,7 @@ export function createCogneeMemory({
       await store([entry]);
     },
 
-    /** Bulk import (e.g. seeding Cognee from data/memory.jsonl). */
+    /** Bulk import (e.g. seeding Cognee from state/memory.jsonl). */
     async addMany(entries) {
       for (const m of entries) await fallback.add(m);
       await store(entries);

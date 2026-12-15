@@ -38,7 +38,9 @@ export interface TreeNode {
   // code/deps count the whole tree; newCode/newDeps only what this node introduced (drives color)
   snyk?: { code: Counts; deps: Counts; newCode: Counts; newDeps: Counts; depsScanned: boolean; issues: Issue[] };
   provenance?: Provenance;
-  memory?: { recalled: Memory[] }; // what the agent recalled before building (🧠 lines)
+  memory?: { recalled: Memory[]; applied?: string }; // recalled before building (🧠 lines) + lesson applied
+  votes?: number;             // votes its idea got in the vote phase
+  keepVoterIds?: string[];    // review phase: players who voted to keep this fork
   startedAt?: number; finishedAt?: number;
 }
 

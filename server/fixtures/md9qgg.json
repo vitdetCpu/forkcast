@@ -1,0 +1,218 @@
+{
+ "nodeId": "md9qgg",
+ "prompt": "Add a dark mode toggle in the top right corner",
+ "parent": "main",
+ "branch": "node/md9qgg",
+ "commitSha": "290c7f2bc5e1eab8537bd170f3617b831743d9fd",
+ "sandboxId": "black-quixotic-macaw-k9tmmj",
+ "previewUrl": "https://sb-7ahw0nqorrnf.vercel.run",
+ "healthy": true,
+ "color": "green",
+ "model": "qwen3.7-flash",
+ "agentSeconds": 42.5,
+ "totalSeconds": 61.6,
+ "snyk": {
+  "code": {
+   "high": 0,
+   "medium": 3,
+   "low": 0
+  },
+  "deps": {
+   "high": 0,
+   "medium": 0,
+   "low": 0
+  },
+  "newCode": {
+   "high": 0,
+   "medium": 0,
+   "low": 0
+  },
+  "newDeps": {
+   "high": 0,
+   "medium": 0,
+   "low": 0
+  },
+  "depsScanned": false,
+  "issues": [
+   {
+    "source": "code",
+    "severity": "medium",
+    "title": "Disable X-Powered-By header for your Express app (consider using Helmet middleware), because it exposes information about the used framework",
+    "rule": "javascript/DisablePoweredBy",
+    "file": "server.js",
+    "line": 5,
+    "introduced": false
+   },
+   {
+    "source": "code",
+    "severity": "medium",
+    "title": "Expensive operation (a file system operation) is performed by an endpoint handler which does not use a rate-limiting mechanism. It may enabl",
+    "rule": "javascript/NoRateLimitingForExpensiveWebOperation",
+    "file": "server.js",
+    "line": 20,
+    "introduced": false
+   },
+   {
+    "source": "code",
+    "severity": "medium",
+    "title": "Expensive operation (a file system operation) is performed by an endpoint handler which does not use a rate-limiting mechanism. It may enabl",
+    "rule": "javascript/NoRateLimitingForExpensiveWebOperation",
+    "file": "server.js",
+    "line": 24,
+    "introduced": false
+   }
+  ]
+ },
+ "provenance": {
+  "sessionId": "5dcb8df2-de6e-4571-a345-543848d66803",
+  "turns": 16,
+  "costUsd": 0.8470848,
+  "filesChanged": [
+   "public/index.html",
+   "public/style.css",
+   "public/app.js",
+   "server.js"
+  ],
+  "steps": [
+   {
+    "tool": "Bash",
+    "summary": "Bash $ find /vercel/app -type f -not -path '*/.git/*' -not -path '*/.claude/*"
+   },
+   {
+    "tool": "Read",
+    "file": "public/index.html",
+    "summary": "Read public/index.html"
+   },
+   {
+    "tool": "Read",
+    "file": "public/style.css",
+    "summary": "Read public/style.css"
+   },
+   {
+    "tool": "Read",
+    "file": "public/app.js",
+    "summary": "Read public/app.js"
+   },
+   {
+    "tool": "Read",
+    "file": "server.js",
+    "summary": "Read server.js"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/index.html",
+    "summary": "Edit public/index.html"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/style.css",
+    "summary": "Edit public/style.css"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/style.css",
+    "summary": "Edit public/style.css"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/style.css",
+    "summary": "Edit public/style.css"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/style.css",
+    "summary": "Edit public/style.css"
+   },
+   {
+    "tool": "Read",
+    "file": "public/style.css",
+    "summary": "Read public/style.css"
+   },
+   {
+    "tool": "Write",
+    "file": "public/style.css",
+    "summary": "Write public/style.css"
+   },
+   {
+    "tool": "Edit",
+    "file": "public/app.js",
+    "summary": "Edit public/app.js"
+   },
+   {
+    "tool": "Read",
+    "file": "public/index.html",
+    "summary": "Read public/index.html"
+   },
+   {
+    "tool": "Read",
+    "file": "public/app.js",
+    "summary": "Read public/app.js"
+   }
+  ],
+  "tokens": 192964,
+  "checkpoint": {
+   "checkpoint_id": "01M9XMKJT89KC4PNAX3R3XMY0V",
+   "strategy": "manual-commit",
+   "branch": "node/md9qgg",
+   "checkpoints_count": 1,
+   "files_touched": [
+    "public/app.js",
+    "public/index.html",
+    "public/style.css"
+   ],
+   "session_count": 1,
+   "redaction": {
+    "replacements": 0,
+    "layers": {
+     "betterleaks": 0,
+     "connection_string": 0,
+     "credential_key": 0,
+     "credential_value": 0,
+     "credentialed_uri": 0,
+     "entropy": 0,
+     "key_context": 0,
+     "provider_token": 0,
+     "shell_stdin": 0
+    }
+   },
+   "sessions": [
+    {
+     "index": 0,
+     "session_id": "5dcb8df2-de6e-4571-a345-543848d66803",
+     "agent": "Claude Code",
+     "model": "qwen3.7-flash",
+     "created_at": "2026-12-15T19:59:23.621987692Z",
+     "turn_id": "839d8b047bdf",
+     "files_touched": [
+      "public/app.js",
+      "public/index.html",
+      "public/style.css"
+     ],
+     "token_usage": {
+      "input_tokens": 189707,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 115584,
+      "output_tokens": 3257,
+      "api_call_count": 12
+     },
+     "redaction": {
+      "replacements": 0,
+      "layers": {
+       "betterleaks": 0,
+       "connection_string": 0,
+       "credential_key": 0,
+       "credential_value": 0,
+       "credentialed_uri": 0,
+       "entropy": 0,
+       "key_context": 0,
+       "provider_token": 0,
+       "shell_stdin": 0
+      }
+     }
+    }
+   ],
+   "tasks": []
+  },
+  "explain": "\u25cf Checkpoint 01M9XMKJT89KC4PNAX3R3XMY0V\n  session  5dcb8df2-de6e-4571-a345-543848d66803\n  created  2026-12-15 19:59:23\n  author   Forkcast <forkcast@example.com>\n  tokens   308.5k\n  redacted 0 replacements in this session so far\n  commits  290c7f2 forkcast md9qgg: Add a dark mode toggle in the top right corner\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n## Intent\n\nAdd a dark mode toggle in the top right corner\n\n## Summary\n\n*Not generated yet. Run \u2018entire checkpoint explain --generate 01M9XMKJT89KC4PNAX3R3XMY0V\u2018 to create an AI summary.*\n"
+ }
+}

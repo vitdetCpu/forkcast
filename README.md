@@ -18,6 +18,7 @@ a `node/<id>` branch pushed there.
 | `orchestrator/sandboxes/` | Sandbox adapters: `vercel.mjs` (default) and `local.mjs` (Docker) |
 | `orchestrator/memory/` | Team memory: `cognee.mjs` (Cognee REST API) and `file.mjs` (local fallback) |
 | `scripts/cognee-up.sh` | Starts Cognee in Docker with AIsa models |
+| `server/` | Game server: Express + Socket.IO, game state machine, mock orchestrator and fixtures |
 | `shared/types.ts` | The contract between game server, clients and orchestrator. Tell your teammate before changing it. |
 | `spike.mjs` | Command-line wrapper to run builds by hand |
 | `sandbox/vercel-snapshot.mjs` | One-time: Vercel Sandbox snapshot with Snyk and Entire preinstalled |
@@ -66,9 +67,26 @@ and survives restarts.
   `COGNEE_MAX_DISTANCE` (0.42).
 - `ask` uses `GRAPH_COMPLETION` (about 15 s).
 - Writes run in the background, because cognify takes 30–40 s.
-- Every memory is also written to `data/memory.jsonl`, which is used if Cognee is down.
+- Every memory is also written to `state/memory.jsonl`, which is used if Cognee is down.
 
-`MEMORY=file` uses only `data/memory.jsonl` with keyword recall, and `MEMORY=none` turns memory off.
+`MEMORY=file` uses only `state/memory.jsonl` with keyword recall, and `MEMORY=none` turns memory off.
+
+## Game server
+
+`server/` runs the game: one room, phases `lobby → submit → vote → build → review`, players,
+submissions and votes. It builds the top-voted ideas in parallel through the orchestrator, folds
+their events into `room.nodes`, and records outcomes in memory (ideas that lost the vote, the fork
+kept as the new trunk, forks pruned and why). The room is saved to `state/room.json`.
+
+```bash
+npm run server          # real builds (SANDBOX / MEMORY from .env), http://localhost:4000
+npm run server:mock     # replays server/fixtures: no sandboxes, no model calls (for the screens)
+```
+
+Socket.IO contract: see the header of `server/index.mjs` (matches WORK.md, plus `info`,
+`host:reset`, `host:hide` and `resume`). REST mirrors: `GET /api/room`, `GET /api/info`,
+`POST /api/ask`, `POST /api/next`. Built screens in `web/dist` are served at `/` and `/screen`.
+Timers: `SUBMIT_SECONDS` (60), `VOTE_SECONDS` (30), `REVIEW_SECONDS` (0 = host advances), `WINNERS` (2).
 
 ## Setup
 
