@@ -32,13 +32,13 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 | # | Task | Done when | Status |
 |---|---|---|---|
 | S1 | **Luxor adapter** `orchestrator/sandboxes/luxor.mjs` (`@luxorai/sandbox`), same interface as `vercel.mjs`. Base image has Node and Claude Code; add Snyk and Entire with a template. The sandbox runs `vite build` and the adapter copies `dist/` back (no preview hosting in the sandbox). Commit it in a tracked session: **this is our demo decision checkpoint.** | `SANDBOX=luxor node spike.mjs "..."` builds the React guestbook and copies `dist/` back | not started |
-| S1b | **Luxor Code Reviewer**: install the GitHub App on `forkcast-playground`, then read each PR's Luxor review back through the GitHub API and show its findings on the card | A build's card shows the reviewer's verdict and top findings | not started |
+| S1b | **Luxor Code Reviewer**: install the GitHub App on `forkcast-playground`, then read each PR's Luxor review back through the GitHub API and show its findings on the card | A build's card shows the reviewer's verdict and top findings | screen side ✅ (reads `node.review`, see `web/CONTRACT.md`); GitHub App + read-back not started |
 | S2 | `web/` app: Vite + React, built and served by the game server. Two routes: `/screen` (projector) and `/` (phone). | Runs against a mock `Room` | ✅ done: `cd web && npm run dev`, mock with `?mock=lobby\|submit\|build\|merge` (phone: `&me=p1`) |
 | S3 | **Big screen**: lobby (QR + room code + players), submit (countdown, live submissions) | Readable from the back of the room, nothing under ~20px | ✅ done |
 | S4 | **PR board**: one card per request with its working agent, status colour, live ticker, 🧠 memory lines, PR number when ready; then the merge view (PRs merging one by one, conflicts resolved) | Matches the build mock-up in SCOPE.md §4 | ✅ done (PR/merge fields wait on `web/CONTRACT.md`) |
-| S5 | **Card detail**: click a card for preview iframe, Snyk issues with blame ("← written by step 4"), "Why it did this" (recalled memories with source) | All three visible for one node | not started |
+| S5 | **Card detail**: click a card for preview iframe, Snyk issues with blame ("← written by step 4"), "Why it did this" (recalled memories with source) | All three visible for one node | ✅ done: click a card (build) or row (merge); also shows Luxor review by severity |
 | S6 | **Phone**: join with name, submit with example chips, your request's progress (with 🧠 moment), link to its preview and then the merged app | A full round playable from a phone | ✅ done (checked against `npm run server:mock`) |
-| S7 | Ask Forkcast box on the big screen (calls V5) | Answer with checkpoint ID on screen | not started |
+| S7 | Ask Forkcast box on the big screen (calls V5) | Answer with checkpoint ID on screen | ✅ done: 🧠 Ask Forkcast button or `A` in lobby/merge; sample answers in `?mock` |
 | S8 | Seed data in `data/`: the S1 decision checkpoint excerpt (`checkpoint_<id>.md`, ID on line 1) and a short house-rules note for the guestbook | Loaded into Cognee before round 1 | after S1 |
 
 ## Together
