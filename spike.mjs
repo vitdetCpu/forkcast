@@ -1,17 +1,19 @@
-// Forkcast spike: build ONE branch end to end in a Novita sandbox.
+// Forkcast spike: build ONE branch end to end in a sandbox.
 // Usage: node spike.mjs "Add a dark mode toggle"
-// Env (.env): NOVITA_API_KEY, SNYK_TOKEN, GH_PAT, PLAYGROUND_REPO (owner/name)
-// Optional:   NOVITA_MODEL, USE_ANTHROPIC=1 + ANTHROPIC_API_KEY, PARENT (sha or branch), KILL=1
+// Env (.env): SNYK_TOKEN, GH_PAT, PLAYGROUND_REPO (owner/name)
+// Sandbox:    SANDBOX=vercel | local (Docker) | novita (default; NOVITA_API_KEY). LOCAL_SANDBOX=1 = local.
+// Model:      USE_AISA=1 + AISA_API_KEY, USE_ANTHROPIC=1 + ANTHROPIC_API_KEY, else Novita (NOVITA_MODEL)
+// Optional:   PARENT (sha or branch), KILL=1
 
 import 'dotenv/config';
 import fs from 'node:fs';
-// LOCAL_SANDBOX=1 swaps the Novita sandbox for a local Docker container (see local-sandbox.mjs).
-const { Sandbox } = process.env.LOCAL_SANDBOX === '1'
-  ? await import('./local-sandbox.mjs')
+const SANDBOX = process.env.SANDBOX || (process.env.LOCAL_SANDBOX === '1' ? 'local' : 'novita');
+const { Sandbox } = SANDBOX === 'vercel' ? await import('./vercel-sandbox.mjs')
+  : SANDBOX === 'local' ? await import('./local-sandbox.mjs')
   : await import('novita-sandbox');
 
 const REPO = need('PLAYGROUND_REPO');
-need('NOVITA_API_KEY');
+if (SANDBOX === 'novita' || (process.env.USE_AISA !== '1' && process.env.USE_ANTHROPIC !== '1')) need('NOVITA_API_KEY');
 const PROMPT = process.argv.slice(2).join(' ') || 'Add a dark mode toggle in the top right corner';
 const PARENT = process.env.PARENT || 'main';
 const MODEL = process.env.USE_AISA === '1'
@@ -19,7 +21,7 @@ const MODEL = process.env.USE_AISA === '1'
   : process.env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct';
 const NODE_ID = Math.random().toString(36).slice(2, 8);
 const BRANCH = `node/${NODE_ID}`;
-const APP = '/home/user/app';
+const APP = Sandbox.APP_DIR || '/home/user/app';
 
 const RULES = [
   'You are editing a small Express guestbook app in this folder.',
@@ -139,7 +141,7 @@ const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 async function main() {
   lap(`node ${NODE_ID}: "${PROMPT}"`);
-  lap(`model: ${process.env.USE_ANTHROPIC === '1' ? 'Anthropic API' : MODEL}`);
+  lap(`sandbox: ${SANDBOX} | model: ${process.env.USE_ANTHROPIC === '1' ? 'Anthropic API' : MODEL}`);
 
   // 1. Create the sandbox. No secrets at creation time.
   const sbx = await Sandbox.create('base', { timeoutMs: 30 * 60_000, metadata: { nodeId: NODE_ID } });
@@ -147,7 +149,7 @@ async function main() {
 
   try {
     // Setup: replaced by a prebaked template later.
-    const setup = await sh(sbx, SETUP, { cwd: '/home/user', timeoutMs: 300_000 });
+    const setup = await sh(sbx, SETUP, { cwd: APP.replace(/\/app$/, ''), timeoutMs: 300_000 });
     lap(`setup done: ${setup.stdout.trim().split('\n').pop()}`);
 
     // 2. Check out the parent on a new branch.
@@ -244,7 +246,8 @@ async function main() {
     const pkgChanged = (await sh(sbx, `git diff --name-only ${PARENT} HEAD -- package.json package-lock.json`, { allowFail: true })).stdout.trim() !== '';
     if (pkgChanged) await sh(sbx, 'npm install --silent', { allowFail: true, timeoutMs: 120_000 });
     // Kill anything the agent left running (it would hold :3000 and carries the agent's API key env).
-    await sh(sbx, 'pkill -f "node server.js"; fuser -k 3000/tcp 2>/dev/null; true', { allowFail: true });
+    // Pattern is anchored so it can't match this bash -c command line itself.
+    await sh(sbx, 'pkill -f "^node server.js" || true', { allowFail: true });
     await sbx.commands.run(P + 'env -i PATH="$PATH" HOME="$HOME" PORT=3000 node server.js > /tmp/app.log 2>&1', {
       cwd: APP,
       background: true,
@@ -361,6 +364,8 @@ async function main() {
 
 main().catch((err) => {
   console.error('\nSPIKE FAILED:', err?.message || err);
+  if (err?.cause) console.error('cause:', err.cause);
+  if (err?.stack) console.error(err.stack.split('\n').slice(1, 6).join('\n'));
   if (err?.stderr) console.error(err.stderr.slice(-1000));
   process.exit(1);
 });
