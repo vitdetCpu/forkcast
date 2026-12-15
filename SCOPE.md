@@ -79,10 +79,10 @@ Phases: `lobby → submit → build → merge`, then the next round builds on th
 ---
 
 ## 5. The base app
-**The Hackathon Guestbook** ([`forkcast-playground`](https://github.com/vitdetCpu/forkcast-playground)). Express plus plain HTML/CSS/JS, no build step, `node server.js` on `$PORT`. Agents follow its `CLAUDE.md`: smallest change, under 10 edits, never commit. Each build is a `node/<id>` branch pushed there and opened as a PR against `main`.
+**The Hackathon Guestbook** ([`forkcast-playground`](https://github.com/vitdetCpu/forkcast-playground)), **rebuilt as a Vite + React app**. Forkcast only supports React apps. Messages are seed data in the app (no backend), so every build is a static `vite build` with `base: './'`, and a build is `ready` only if `vite build` passes. (Today it is Express plus plain HTML/JS; converting it is a task for Vidit, who owns the repo.) Agents follow its `CLAUDE.md`: smallest change, under 10 edits, never commit. Each build is a `node/<id>` branch pushed there and opened as a PR against `main`.
 
 To make it look good on stage:
-- **Seed messages** so previews don't look empty (`messages.json` is gitignored).
+- **Seed messages** so previews don't look empty (a JSON file in the app).
 - **Polish the starting look** for a projector.
 - **Steer prompts toward visible changes** with the example chips.
 
@@ -112,7 +112,8 @@ To make it look good on stage:
 | PR board | Plain React (no React Flow) |
 | Pull requests | GitHub API with `GH_PAT` on the playground repo: open a PR per build; Luxor reviews it; the main agent merges them |
 | QR join | `qrcode` npm package |
-| Build sandboxes | **Luxor Agent Cloud** sandboxes (`@luxorai/sandbox`, key in `LUXOR_API_KEY`), new adapter `orchestrator/sandboxes/luxor.mjs`. Each is its own VM; the base image already has Node 24 and Claude Code. Previews via `session.exposePort(3000)`. Pause/resume map onto the orchestrator interface. |
+| Build sandboxes | **Luxor Agent Cloud** sandboxes (`@luxorai/sandbox`, key in `LUXOR_API_KEY`), new adapter `orchestrator/sandboxes/luxor.mjs`. Each is its own VM; the base image already has Node 24 and Claude Code. Sandboxes only build; they don't host previews. Each sandbox is closed once its build files are copied out. |
+| Hosting | **ngrok**, one tunnel to the game server on the demo laptop (Hobbyist plan, $10/mo, removes the browser warning page). The game server serves the phone pages, the big screen, and every build's static files at `/preview/<id>/`. The QR code holds the ngrok URL. |
 | PR review | **Luxor Code Reviewer** GitHub App on `forkcast-playground`. It reviews each build's PR when it opens (summary plus inline comments, Critical/High/Medium/Low) and approves clean ones. $1 per review. No API: we read its review and comments back through the GitHub API. |
 | Coding agent | Claude Code headless (`orchestrator/pipeline.mjs`) |
 | Model provider (everything) | **AIsa**, one key (`AISA_API_KEY`). Claude Code via `https://api.aisa.one` (free `qwen3.7-flash` for practice, `claude-sonnet-5-5` for the demo; Claude draws on paid balance) |
@@ -125,7 +126,7 @@ To make it look good on stage:
 | Provenance | Entire: enabled on this repo, and `checkpoint explain` for each node |
 | Dev runner | `concurrently` |
 
-- **Build pipeline (exists: `orchestrator/`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → open PR → status `ready` / `broken` / `failed`. Then **Luxor Code Reviewer** reviews each PR, and the screen shows its findings. Then the **merge step**: a main agent (Claude Code in one Luxor sandbox on `main`) reads the Luxor reviews, fixes or notes blocking findings, merges every PR, resolves conflicts, runs the health check and Snyk on the result, and pushes.
+- **Build pipeline (exists: `orchestrator/`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → `vite build` (the health check) → copy `dist/` back to the game server → Snyk code (and deps if changed) with blame to agent steps → push branch → open PR → status `ready` / `broken` / `failed`. Then **Luxor Code Reviewer** reviews each PR, and the screen shows its findings. Then the **merge step**: a main agent (Claude Code in one Luxor sandbox on `main`) reads the Luxor reviews, fixes or notes blocking findings, merges every PR, resolves conflicts, runs `vite build` and Snyk on the result, pushes, and the merged build is served at `/preview/main/`.
 - **Sandboxes:** decided: **Luxor** (replaces Daytona, see §8c). Existing Vercel and local Docker adapters stay as fallbacks.
 - **Memory: Cognee (to add).**
   - *Write:* after each node, remember the prompt, player, outcome, files touched, Snyk issues with blame, and the Entire explain. After the merge, record which PRs merged cleanly, which conflicted and how the main agent resolved them, and whether the merged app passed its checks (`improve`, the learning bonus).
@@ -149,7 +150,8 @@ To make it look good on stage:
 - **Big screen** shows a PR board with the working agents, then the merge.
 - **Luxor replaces Daytona** for build sandboxes, and **Luxor Code Reviewer** reviews every PR before the main agent merges. Its findings show on each card and go into memory (what the reviewer flagged, in which files), so later agents avoid the same issues. Snyk stays for security scans (5% of the score).
 - **Open, Vidit's call:** the Cognee server was planned for a long-lived Daytona sandbox. It could move to a sticky Luxor sandbox (no timeout) so we use one provider.
-- **To check in the spike:** Luxor preview URLs must open on a judge's phone without logging in, and the game must still work through them. The docs don't say either way.
+- **React apps only.** The guestbook becomes a Vite + React app with no backend. A build passes if `vite build` passes.
+- **Hosting through one ngrok tunnel** to the game server, which also serves every build's static files. Phones reach the game and all previews through the QR code's ngrok URL, even off the venue Wi-Fi. This also removes the open question about whether Luxor preview links are public. Risk: if ngrok drops, everything drops; the backup is the recorded run.
 - **Needs changes in Vidit's code and the shared contract** (not done yet): `Phase` without `vote`, `review` becomes `merge`; `NodeStatus` gets `merged` / `conflict` instead of `pruned`; `TreeNode` gets `prUrl` / `prNumber`, drops `votes` / `keepVoterIds`; the server builds every submission (not only the top-voted), opens a PR per build, runs the merge step, and records merge outcomes in memory instead of kept/pruned forks.
 
 ## 9. Out of scope
