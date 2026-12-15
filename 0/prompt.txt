@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>b71goc3l7</task-id>
+<tool-use-id>toolu_01SbkGDn5PzG7wE5pQ3E1bwS</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-seanchiu-Desktop-forkcast/613d0262-7e88-4491-95b5-adc92ffe5177/tasks/b71goc3l7.output</output-file>
+<status>failed</status>
+<summary>Background command "ORCH=mock MEMORY=file PUBLIC_URL=http://localhost:4000 SUBMIT_SECONDS=30 npm run server:mock" failed with exit code 1</summary>
+</task-notification>
