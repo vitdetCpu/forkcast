@@ -4,6 +4,8 @@ import { useSecondsLeft, clock, Qr } from '../ui';
 import type { ViewPhase } from '../view';
 import { Lobby } from './Lobby';
 import { Submit } from './Submit';
+import { Board } from './Board';
+import { Merge } from './Merge';
 
 const PHASE_LABEL: Record<ViewPhase, string> = {
   lobby: 'Join the game', submit: 'Ideas', build: 'Building', merge: 'Merging',
@@ -44,13 +46,15 @@ export function Screen() {
       <main className="screen-body">
         {room.phase === 'lobby' && <Lobby room={room} joinUrl={joinUrl} />}
         {room.phase === 'submit' && <Submit room={room} />}
-        {(room.phase === 'build' || room.phase === 'merge') && <div className="connecting">{PHASE_LABEL[room.phase]}</div>}
+        {room.phase === 'build' && <Board room={room} />}
+        {room.phase === 'merge' && <Merge room={room} />}
       </main>
 
       <footer className="footer">
         <span className="stat memory">🧠 Memories<strong>{room.stats.memories}</strong></span>
         <span className="stat">Merged<strong>{room.stats.merged}</strong></span>
         <span className="stat">Issues caught<strong>{room.stats.issues}</strong></span>
+        {room.phase === 'build' && <span className="stat">Next: the main agent merges every PR into the app</span>}
         <span className="spacer" />
         {api.mock && <span className="mock-tag">Mock room</span>}
         {!connected && <span className="mock-tag">Reconnecting…</span>}

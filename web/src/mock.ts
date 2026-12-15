@@ -100,7 +100,7 @@ const SCRIPTS: Script[] = [
 const SUBMIT_AT = [1.5, 3, 4, 6, 8, 9.5]; // seconds into the submit phase each request arrives
 const MERGE_EVERY = 3.5;                  // seconds per PR in the merge phase
 
-const preview = (s: Script) => `/mock-preview/?feature=${encodeURIComponent(s.prompt)}`;
+const preview = (s: Script) => `/mock-preview/index.html?feature=${encodeURIComponent(s.prompt)}`;
 
 function buildNode(s: Script, t: number, round: number, base: number): MockNode {
   const shown = s.steps.filter(([at]) => at <= t).map(([, line]) => line);
@@ -176,7 +176,7 @@ export function mockRoom(phase: ViewPhase, t: number): MockRoom {
   room.merge = {
     status: done ? 'done' : 'running',
     current: done ? undefined : mergeable[step]?.id,
-    previewUrl: '/mock-preview/?feature=Merged%20app&merged=1',
+    previewUrl: '/mock-preview/index.html?feature=Merged%20app&merged=1',
     summary: done ? '5 PRs merged. 1 conflict resolved, 1 security issue fixed before merging.' : undefined,
   };
   return room;
