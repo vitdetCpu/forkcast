@@ -1,0 +1,21 @@
+read @SCOPE.md and compare to https://docs.google.com/document/d/REDACTED/edit?usp=drivesdk and existing code
+
+---
+
+1. use browser use to set it up
+2. lets decide on tech stack. create a table on a function we need a usggested tools
+
+---
+
+lets use daytona for the sandbox and cognee
+
+---
+
+do we have a finalized tech stack?
+
+---
+
+1. tier 3
+2. react
+3. ok
+fetch and pull again because he is working fast
