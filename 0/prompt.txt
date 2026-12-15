@@ -1,0 +1,9 @@
+ok, what is he working on and what am i working on?
+
+---
+
+clearluy split it and incliude that in a md file and update claude.md
+
+---
+
+push when done
