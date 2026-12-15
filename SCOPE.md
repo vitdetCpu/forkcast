@@ -135,6 +135,14 @@ To make it look good on stage:
 - **Contract:** add to `shared/types.ts` (tell your teammate first) something like `TreeNode.memory?: { recalled: { text: string; source: 'round' | 'checkpoint' | 'snyk'; ref?: string }[] }` and a `BuildEvent` of type `'memory'`.
 - **Security (5%):** Snyk scan of this repo before submission. Fix what it finds.
 
+## 8b. Decisions (12:55)
+- **Owners.** Vidit: Cognee implementation (memory sandbox, recall/write in the orchestrator) and the game server. Sean: Daytona sandbox adapter and the React screens (big screen + phone).
+- **Decision checkpoint for the demo:** the switch to Daytona. The adapter is committed in a tracked session, and its `explain` excerpt goes into Cognee as `data/checkpoint_<id>.md` for Ask Forkcast.
+- **Seed data** so memory is not empty before round 1: the checkpoint excerpt, plus a short house-rules note for the guestbook (style, ideas that broke before).
+- **Restart demo at the tables, not only on stage.** Play two rounds before 4:30, restart Forkcast, show a 🧠 recall at the table.
+- **Repo:** Vidit is granting admin access so we can make it public and mirror it on Entire.
+- **Bonuses:** ontology file and memory isolation per room: yes. Entire Trail: only if time after 4:00.
+
 ## 9. Out of scope
 Accounts, settings, history pages, admin dashboards, raw logs, multi-room support, native apps, and anything judges won't see.
 
