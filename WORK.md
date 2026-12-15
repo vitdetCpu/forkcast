@@ -22,8 +22,8 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 | V7 | Make sure the demo's recall comes from **Cognee**, not the file fallback (if the app works the same without Cognee, we're disqualified) | Demo with `MEMORY=cognee`, fallback only on errors | not started |
 | V8 | Make the repo public and mirror it on Entire (`entire repo mirror add`) | Repo visible on entire.io with checkpoints | not started |
 | V9 | **Plan change (SCOPE §8c), proposed by Sean:** drop the vote phase and build every submission; open a PR per build on the playground repo; add a merge phase where a main agent merges all PRs into `main` and resolves conflicts; record merge outcomes (clean / conflict and how it was resolved / broken) in memory instead of kept/pruned forks | A round ends with every request merged into `main`, and the next round's recall mentions a past conflict | needs Vidit's OK |
-| V10 | **Proposed by Sean:** convert `forkcast-playground` to Vite + React (no backend, seed messages in a JSON file, `base: './'`), and update its agent `CLAUDE.md` for React | `npm run build` in the playground makes a working `dist/` | needs Vidit's OK |
-| V11 | **Proposed by Sean:** game server serves each build's `dist/` at `/preview/<id>/` and the merged app at `/preview/main/`; run behind one ngrok tunnel | A phone off Wi-Fi opens a preview through the ngrok URL | needs Vidit's OK |
+| V10 | **Proposed by Sean:** convert `forkcast-playground` to Vite + React (no backend, seed messages in a JSON file, `base: './'`), and update its agent `CLAUDE.md` for React | `npm run build` in the playground makes a working `dist/` | ✅ done (playground `5f3533e`) |
+| V11 | **Proposed by Sean:** game server serves each build's `dist/` at `/preview/<id>/` and the merged app at `/preview/main/`; run behind one ngrok tunnel | A phone off Wi-Fi opens a preview through the ngrok URL | ✅ done (ngrok itself not set up yet) |
 
 ## Sean: sandboxes and screens
 

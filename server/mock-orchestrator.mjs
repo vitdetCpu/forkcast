@@ -37,7 +37,8 @@ export function createMockOrchestrator({ memory: real = null, speed = Number(pro
       const fresh = snyk.issues.filter((i) => i.introduced).length;
       emit({ type: 'tick', nodeId, line: `snyk: ${fresh} new, ${snyk.issues.length - fresh} inherited` });
       const provenance = { ...fx.provenance, memory: { recalled, applied: fx.provenance?.memory?.applied } };
-      emit({ type: 'result', nodeId, commitSha: fx.commitSha, previewUrl: fx.previewUrl, snyk, provenance });
+      // Recorded sandboxes are gone; show the locally built starting app instead.
+      emit({ type: 'result', nodeId, commitSha: fx.commitSha, previewUrl: '/preview/main/', snyk, provenance });
       emit({ type: 'status', nodeId, status: fx.healthy ? 'ready' : 'broken' });
       const record = { ...fx, nodeId, prompt: job.prompt, parent: job.parentSha, provenance };
       return record;
@@ -45,6 +46,6 @@ export function createMockOrchestrator({ memory: real = null, speed = Number(pro
 
     async pause() {},
     async kill() {},
-    async resume() { return fixtures[0].previewUrl; },
+    async resume() { return '/preview/main/'; },
   };
 }

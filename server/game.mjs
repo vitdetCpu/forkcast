@@ -260,6 +260,13 @@ export function createGame({
       save();
     },
 
+    /** The starting app (playground main) was built: give the trunk its preview. */
+    setMain({ previewUrl, commitSha }) {
+      Object.assign(room.nodes.main, { previewUrl, commitSha, paused: false });
+      onNode(room.nodes.main);
+      save();
+    },
+
     /** Start over with a new room code. Memory is kept. */
     reset() {
       clearTimeout(timer);
