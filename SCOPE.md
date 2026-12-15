@@ -1,0 +1,137 @@
+# Forkcast: scope
+
+**One line:** A live game where the audience steers an app. Each round, judges submit and vote on feature ideas, and coding agents build the winners in parallel sandboxes. Every build becomes a new fork in a growing tree. A shared memory means the agents learn from every past round (what won, what broke, what Snyk caught), even after a restart.
+
+**The goal is an app that is fun to watch, meaningful, and clean.** Everything below is judged against what the judges see and feel during the demo. If they won't see it, it doesn't get built.
+
+**Track: 3, Multi-Agent Teams With Shared Memory.** Parallel coding agents share one Cognee graph, so they stop repeating each other's mistakes.
+
+---
+
+## 0. Hard requirements (official problem statement)
+Submissions close at **4:30 PM**. Table judging runs from 4:45, and the Top 5 demo on stage at 6:00.
+
+| Requirement | How Forkcast meets it |
+|---|---|
+| 1. Two small sources in Cognee | `rounds` (prompts, who submitted, votes, outcome: won / pruned / broken / failed) and `checkpoints` (Entire `checkpoint explain` per node). Plus `security` (Snyk issues blamed to the agent step that wrote them). |
+| 2. Recall at runtime | Every build agent recalls before it codes. The review screen recalls to explain each node. |
+| 3. Memory across a fresh start | Rounds played at the **4:45 tables** are remembered at the **6:00 stage demo** after a full restart (see §6). |
+| 4. Built with Entire, plus one decision checkpoint | This repo mirrored on Entire with `entire enable` before agent changes. Demo one real decision checkpoint (see §7). |
+| 5. Memory is load-bearing | Without Cognee, agents rebuild ideas that already lost, reintroduce bugs that already broke a node, and repeat security issues Snyk already flagged. |
+
+**Weights:** Cognee depth 25%, technical execution 25%, real-world impact 20%, Entire 15%, demo/storytelling 10%, security (Snyk) 5%. Projects where memory feels bolted on are scored down.
+
+## 1. What makes it meaningful (real-world impact, 20%)
+**The bottleneck:** teams now run many coding agents at once, and those agents share no context. They redo work, undo decisions, and repeat the same security mistakes, and nobody can see why a change exists.
+
+**Forkcast's answer:** every change is traceable (Entire: how it was built), checked (Snyk: what's risky, and which agent step caused it), and **remembered** (Cognee: what the team wanted, rejected and learned). Each round, the agents get better at this team.
+
+Closing line: *"This is the app you built, and it remembers how."*
+
+## 2. What makes it fun to watch
+- **It's a game.** Rounds, countdowns, votes, and judges' names on screen.
+- **The fork tree grows live.** Each round's winners sprout as new branches. Winners extend the trunk, losers get pruned.
+- **Race tension**: several agents build at once, with a live ticker of what each one is doing.
+- **"It remembers" moments**: a node lights up with what its agent recalled ("Round 1's dark mode broke the form styles, so I'm scoping CSS to the page body"). This is the moment that wins the Cognee score.
+- **Gotcha moments**: Snyk flags an issue and points at the exact agent step that wrote it.
+- **Payoffs**: a node turning green, a judge's phone buzzing, the chosen fork becoming the new trunk.
+
+## 3. What makes it clean
+1. **One idea per screen**, and one idea per phase.
+2. **Readable from the back of the room.** Large type, high contrast, dark theme, nothing under ~20px on the big screen.
+3. **Calm by default, loud only at payoff.**
+4. **Status color does the talking**: building (neutral) → ready (green), broken (amber), failed or high-risk (red), pruned (faded). Plus one **memory color** (🧠) for anything recalled from Cognee.
+5. **No terminal aesthetics.** The ticker shows short human steps, never raw logs or JSON.
+6. **Nothing technical needs explaining.**
+
+---
+
+## 4. The game loop and screens
+Phases come from `shared/types.ts`: `lobby → submit → vote → build → review`, then the next round extends the chosen node.
+
+| Phase | Big screen (projector) | Judge's phone |
+|---|---|---|
+| **lobby** | QR code + 4-letter room code, players joining, current app | Enter name |
+| **submit** | Countdown, submissions appearing (names shown) | "What should this app do next?" + example chips |
+| **vote** | Submissions as cards, votes ticking up live | Tap to vote |
+| **build** | The tree: winning ideas sprout as nodes with live tickers, status color, 🧠 memory lines | Your idea's progress, including any 🧠 moment |
+| **review** | Each new node: preview, Snyk badge, "Why it did this" | Try each fork, vote for the one to keep |
+
+### Big screen during build (the hero moment)
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  FORKCAST   Round 3 · Building           ⏱ 1:42      Room  QKZT  ▣  │
+│                                                                      │
+│      ● main ── ● R1 "emoji reacts" ── ● R2 "avatars" ──┬── ◐ Jugal    │
+│                   ╲                                   │   "confetti" │
+│                    ○ R1 "dark mode"  (pruned)          │   Editing    │
+│                                                       │   app.js…   │
+│                                                       │   🧠 R1 dark │
+│                                                       │   mode broke │
+│                                                       │   the form   │
+│                                                       └── ◐ Agam     │
+│                                                           "sounds"   │
+│                                                           Scanning…  │
+│                                                                      │
+│  🧠 Memories: 41   ·   Shipped: 4   ·   Issues caught: 2             │
+└──────────────────────────────────────────────────────────────────────┘
+```
+- **Click a node** to see the live preview, Snyk results (with "← written by step 4: Edit app.js"), and **"Why it did this"**: the memories it recalled, each tagged with its source (a past round, a checkpoint, or a Snyk finding). This is the visible-memory bonus.
+- **Ask Forkcast** (review/lobby): "Why does the guestbook have reactions?" is answered from memory with the checkpoint ID. This is the "app explains its own development" bonus.
+
+---
+
+## 5. The base app
+**The Hackathon Guestbook** ([`forkcast-playground`](https://github.com/vitdetCpu/forkcast-playground)). Express plus plain HTML/CSS/JS, no build step, `node server.js` on `$PORT`. Agents follow its `CLAUDE.md`: smallest change, under 10 edits, never commit. Each node is a `node/<id>` branch pushed there.
+
+To make it look good on stage:
+- **Seed messages** so previews don't look empty (`messages.json` is gitignored).
+- **Polish the starting look** for a projector.
+- **Steer prompts toward visible changes** with the example chips.
+
+## 6. The fresh-start story (requirement 3)
+1. **4:45, table judging:** judges play a round or two. Prompts, votes, outcomes, Snyk findings and checkpoints all go into Cognee.
+2. **Full restart** of Forkcast. Agents start with empty context.
+3. **6:00, stage demo:** a new round's agent recalls something from the tables. The node shows 🧠 *"At 4:50, a 'night mode' fork broke the form. Avoiding the same CSS."* Or *"Snyk caught unescaped messages in app.js last round, so I'm using textContent."*
+4. **Ask Forkcast:** "Why does it have reactions?" gets an answer citing the checkpoint.
+
+## 7. Entire: our decision checkpoint (15%)
+- Mirror **this repo** on Entire and run `entire enable` before the next coding-agent change. Commit small and often. (Build nodes also get their own Entire checkpoints inside the sandboxes, which is already in `spike.mjs`.)
+- **Write down checkpoint IDs at real decisions.** Strong candidates already exist in the history:
+  - Sandbox provider: Novita → local Docker → Vercel Sandbox adapter.
+  - Snyk blame only on lines the agent changed (`git diff -U0`).
+  - Recall-before-build, once we show agents repeating a broken fork without it.
+- Load the chosen checkpoint's `explain` excerpt into Cognee (`data/checkpoint_<id>.md`) for Ask Forkcast.
+- **Repo is public and checkpoints include transcripts.** Sample data only. Check `entire checkpoint explain <id> --full` before pushing.
+
+## 8. Under the hood (only what powers the above)
+- **Build pipeline (exists: `spike.mjs`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → status `ready` / `broken` / `failed`.
+- **Sandboxes:** adapters for Novita, Vercel (`sandbox.domain(3000)` gives a public preview) and local Docker. Pick the one with the most reliable embeddable preview and stop switching.
+- **Memory: Cognee (to add).**
+  - *Write:* after each node, remember the prompt, player, votes, outcome, Snyk issues with blame, and the Entire explain. After review, record which fork was kept and which were pruned (`improve`, the learning bonus).
+  - *Read:* before each build, recall what similar prompts did, what broke, and what Snyk caught in the touched files. Pass the top few memories into the agent's prompt and stream them to the screen as 🧠 lines.
+  - *How:* Cognee is Python and the orchestrator is Node. Run the **Cognee MCP server / API in Docker** and call it over HTTP (also earns the MCP bonus if agents use it directly).
+- **Contract:** add to `shared/types.ts` (tell your teammate first) something like `TreeNode.memory?: { recalled: { text: string; source: 'round' | 'checkpoint' | 'snyk'; ref?: string }[] }` and a `BuildEvent` of type `'memory'`.
+- **Security (5%):** Snyk scan of this repo before submission. Fix what it finds.
+
+## 9. Out of scope
+Accounts, settings, history pages, admin dashboards, raw logs, multi-room support, native apps, and anything judges won't see.
+
+## 10. Build order (stop anywhere and still have a submission)
+| By | Step |
+|---|---|
+| ✅ | Base app, one-node build pipeline, Snyk blame, Entire provenance, sandbox adapters |
+| 12:45 | This repo on Entire + `entire enable`. Cognee up, success check (load, quit, ask). Pick the sandbox. |
+| 1:45 | Game server: room, phases, phone join/submit/vote, builds via the orchestrator |
+| 2:30 | Cognee write after each node, recall before each build, 🧠 lines on screen |
+| 3:15 | Big screen tree, review panel ("Why it did this", Snyk blame), Ask Forkcast |
+| 4:00 | Restart test (memory survives), Snyk scan of this repo, decision checkpoint chosen |
+| 4:30 | **Submit:** demo, public repo on Entire with checkpoints, summary, decision checkpoint ID |
+| 4:45–6:00 | Table rounds feed memory for the stage demo. Record a backup run. |
+
+## 11. Submission checklist (due 4:30)
+- Working prototype (local demo is fine).
+- Public GitHub repo mirrored on Entire, checkpoints pushed, sample data only.
+- Project summary: problem, Track 3, Cognee datasets, how agents use memory at runtime, how we used Entire, bonuses done.
+- Decision checkpoint ID.
+- Optional demo video (recommended for Top 5).
