@@ -1,0 +1,78 @@
+# Forkcast: who builds what
+
+Two people, no overlap. Each owns their folders; touch the other person's only after telling them.
+`shared/types.ts` is shared: change it only after telling the other person.
+
+Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
+
+---
+
+## Vidit: memory and game server
+
+**Owns:** `orchestrator/memory/`, `scripts/cognee-up.sh`, `server/` (new), the Entire mirror.
+
+| # | Task | Done when | Status |
+|---|---|---|---|
+| V1 | Cognee memory: recall before each build, remember after | 🧠 memories arrive as `memory` events | ✅ done |
+| V2 | **Game server** in `server/`: Express + Socket.IO, one room, 4-letter code, phases `lobby → submit → vote → build → review`, timers, players, submissions, votes | Phones can join, submit and vote. Big screen sees phases change. | not started |
+| V3 | Server starts builds through `createOrchestrator()` for the top-voted ideas, folds `BuildEvent`s into `room.nodes` | Nodes appear and update live in `room` | not started |
+| V4 | Review outcome: record the kept fork (new trunk) and the pruned ones into memory (`improve`, the learning bonus) | Next round's recall mentions what won or lost | not started |
+| V5 | Ask Forkcast endpoint: question → Cognee recall over checkpoints and rounds → short answer with the checkpoint ID | `POST /api/ask` returns an answer citing a checkpoint | not started |
+| V6 | Memory quality: separate datasets per source (`rounds`, `checkpoints`, `security`), MCP server instead of REST (MCP bonus), isolation per room | Answers show which source they came from | not started |
+| V7 | Make sure the demo's recall comes from **Cognee**, not the file fallback (if the app works the same without Cognee, we're disqualified) | Demo with `MEMORY=cognee`, fallback only on errors | not started |
+| V8 | Make the repo public and mirror it on Entire (`entire repo mirror add`) | Repo visible on entire.io with checkpoints | not started |
+
+## Sean: sandboxes and screens
+
+**Owns:** `orchestrator/sandboxes/daytona.mjs` (new), `web/` (new React app), `data/` seed files.
+
+| # | Task | Done when | Status |
+|---|---|---|---|
+| S1 | **Daytona adapter** `orchestrator/sandboxes/daytona.mjs`, same interface as `vercel.mjs`, plus a snapshot with Claude Code, Snyk and Entire. Commit it in a tracked session: **this is our demo decision checkpoint.** | `SANDBOX=daytona node spike.mjs "..."` gives a public preview URL | not started |
+| S2 | `web/` app: Vite + React, built and served by the game server. Two routes: `/screen` (projector) and `/` (phone). | Runs against a mock `Room` | not started |
+| S3 | **Big screen**: lobby (QR + room code + players), submit (countdown, live submissions), vote (cards, live counts) | Readable from the back of the room, nothing under ~20px | not started |
+| S4 | **Tree view** (React Flow): nodes with status colour, live ticker, 🧠 memory lines, pruned branches faded | Matches the build mock-up in SCOPE.md §4 | not started |
+| S5 | **Review panel**: click a node for preview iframe, Snyk issues with blame ("← written by step 4"), "Why it did this" (recalled memories with source) | All three visible for one node | not started |
+| S6 | **Phone**: join with name, submit with example chips, vote, your idea's progress (with 🧠 moment), try each fork and vote to keep | A full round playable from a phone | not started |
+| S7 | Ask Forkcast box on the big screen (calls V5) | Answer with checkpoint ID on screen | not started |
+| S8 | Seed data in `data/`: the S1 decision checkpoint excerpt (`checkpoint_<id>.md`, ID on line 1) and a short house-rules note for the guestbook | Loaded into Cognee before round 1 | after S1 |
+
+## Together
+
+| # | Task | When |
+|---|---|---|
+| T1 | Agree the Socket.IO contract below (5 minutes) | **now**, before V2 and S2 |
+| T2 | Wire screens to the real server | after V2 + S2 |
+| T3 | Restart test: play 2 rounds, restart Forkcast, show a 🧠 recall | by 4:00 |
+| T4 | Snyk scan of this repo, fix findings | by 4:00 |
+| T5 | Submission: summary, decision checkpoint ID, optional video | by 4:30 |
+| T6 | Table rounds feed memory for the stage demo; record a backup run | 4:45 – 6:00 |
+
+---
+
+## Socket.IO contract (proposal, agree in T1)
+
+Server → everyone: the whole room on every change. Small room, so no diffs.
+```ts
+'room'        (room: Room)                         // after any change
+'node'        (node: TreeNode)                     // optional fast path for ticker updates
+```
+Phone → server:
+```ts
+'join'        ({ code, playerId?, name }) → ack { playerId }   // playerId kept in localStorage
+'submit'      ({ text }) → ack { ok, error? }
+'vote'        ({ submissionId })                    // vote phase
+'keep'        ({ nodeId })                          // review phase: vote for the fork to keep
+```
+Big screen → server (host controls):
+```ts
+'host:next'   ()                                    // advance phase
+'ask'         ({ question }) → ack { answer, sources: Memory[] }
+```
+
+**Node colour** is worked out on the screen, not stored:
+`failed` or a new high Snyk issue (`snyk.newCode.high + snyk.newDeps.high > 0`) → red ·
+`broken` or a new medium issue → amber · `ready` → green · `building`/`scanning`/`queued` → neutral ·
+`pruned` → faded. 🧠 colour for anything from `node.memory.recalled`.
+
+Until the server exists, the screens use a mock `Room` built from `runs/<nodeId>.json`.
