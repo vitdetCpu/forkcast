@@ -1,4 +1,5 @@
-// Forkcast game: one room, phases lobby -> submit -> vote -> build -> review -> submit ...
+// Forkcast game: one room, phases lobby -> submit -> build -> merge -> submit ... (SCOPE §8c:
+// every request is built, no voting).
 // Holds the Room (shared/types.ts), runs builds through the orchestrator, and records outcomes
 // in team memory. No transport here: index.mjs wires it to Socket.IO.
 
@@ -14,8 +15,8 @@ export class GameError extends Error {}
 export function createGame({
   orch,
   file = path.resolve('state/room.json'),
-  durations = { submit: 60, vote: 30, review: 0 }, // seconds; 0 = host advances by hand
-  winners = 2,                                       // ideas built per round
+  durations = { submit: 60, review: 0 },           // seconds; 0 = host advances by hand
+  winners = Infinity,                                // ideas built per round (all, per SCOPE §8c)
   onChange = () => {},
   onNode = () => {},
   log = console.log,
@@ -45,7 +46,10 @@ export function createGame({
       for (const n of Object.values(r.nodes)) {
         if (!FINAL.has(n.status)) { n.status = 'failed'; n.ticker = [...n.ticker, 'interrupted by a server restart'].slice(-20); }
       }
-      if (r.phase === 'build') r.phase = 'review';
+      if (r.phase === 'build' || r.phase === 'review') r.phase = 'merge';
+      if (r.phase === 'vote') r.phase = 'submit';
+      // Sandbox preview URLs from before static previews are dead after a restart.
+      for (const n of Object.values(r.nodes)) if (n.previewUrl && !n.previewUrl.startsWith('/preview/')) delete n.previewUrl;
       r.phaseEndsAt = null;
       log(`loaded room ${r.code} (round ${r.round}, ${Object.keys(r.nodes).length} nodes)`);
       return r;
@@ -84,16 +88,13 @@ export function createGame({
         break;
       case 'submit':
         if (!roundSubs().length) { setPhase('submit', durations.submit); break; } // nobody wrote anything yet
-        setPhase('vote', durations.vote);
-        break;
-      case 'vote':
         startBuilds();
         break;
       case 'build':
         if (roundNodes().some((n) => !FINAL.has(n.status))) throw new GameError('builds are still running');
-        setPhase('review', durations.review);
+        setPhase('merge', durations.review);
         break;
-      case 'review':
+      case 'merge':
         closeRound();
         room.round += 1;
         setPhase('submit', durations.submit);
@@ -127,7 +128,7 @@ export function createGame({
       .catch((err) => apply(node.id, { type: 'status', nodeId: node.id, status: 'failed', error: err.message }))
       .finally(() => {
         if (room.phase === 'build' && roundNodes().every((n) => FINAL.has(n.status))) {
-          setPhase('review', durations.review);
+          setPhase('merge', durations.review);
           save();
         }
       });
@@ -225,7 +226,7 @@ export function createGame({
 
     /** Review: vote for the fork to keep. */
     keep({ playerId, nodeId }) {
-      need('review');
+      need('merge');
       player(playerId);
       const target = room.nodes[nodeId];
       if (!target || target.round !== room.round || target.id === 'main') throw new GameError('no such fork');

@@ -1,7 +1,7 @@
 // Shared contract between the game server, the clients and the orchestrator.
 // Change this file only after telling your teammate.
 
-export type Phase = 'lobby' | 'submit' | 'vote' | 'build' | 'review';
+export type Phase = 'lobby' | 'submit' | 'build' | 'merge'; // SCOPE §8c: no vote, every request built
 export type NodeStatus =
   | 'queued' | 'building' | 'scanning' | 'ready'
   | 'broken'   // built, but the app failed its health check (amber)

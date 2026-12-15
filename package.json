@@ -6,7 +6,8 @@
   "scripts": {
     "spike": "node spike.mjs",
     "server": "node server/index.mjs",
-    "server:mock": "ORCH=mock node server/index.mjs"
+    "server:mock": "ORCH=mock node server/index.mjs",
+    "web:build": "npm --prefix web install --silent && npm --prefix web run build"
   },
   "dependencies": {
     "@luxorai/sandbox": "^1.12.2",

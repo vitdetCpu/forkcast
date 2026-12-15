@@ -55,10 +55,9 @@ game = createGame({
   orch,
   durations: {
     submit: Number(process.env.SUBMIT_SECONDS ?? 60),
-    vote: Number(process.env.VOTE_SECONDS ?? 30),
     review: Number(process.env.REVIEW_SECONDS ?? 0),
   },
-  winners: Number(process.env.WINNERS || 2),
+  winners: Number(process.env.WINNERS || Infinity),
   onChange: (room) => io.emit('room', room),
   onNode: (node) => io.emit('node', node),
   log,
