@@ -116,12 +116,12 @@ To make it look good on stage:
 | QR join | `qrcode` npm package |
 | Build sandboxes | **Daytona** (`@daytonaio/sdk`, Tier 3: full internet), new adapter `orchestrator/sandboxes/daytona.mjs`, prebuilt snapshot, public preview links |
 | Coding agent | Claude Code headless (`orchestrator/pipeline.mjs`) |
-| Build-agent model | AIsa / Novita for practice, Anthropic API for the demo |
+| Model provider (everything) | **AIsa**, one key (`AISA_API_KEY`). Claude Code via `https://api.aisa.one` (free `qwen3.7-flash` for practice, `claude-sonnet-5-5` for the demo; Claude draws on paid balance) |
 | Memory | **Cognee** in a long-lived Daytona sandbox (auto-stop off), MCP server over HTTP. The orchestrator recalls before each build and writes after each node and after review. |
 | Memory datasets | `rounds`, `checkpoints`, `security`, plus seed data |
-| Cognee's model | OpenAI |
+| Cognee's model | AIsa OpenAI-compatible endpoint `https://api.aisa.one/v1`, embeddings `text-embedding-3-small` |
 | Ontology (bonus) | Small OWL file: Round, Node, Player, Prompt, File, SnykIssue, Checkpoint |
-| Ask Forkcast | Cognee recall, with a short Claude prompt to phrase the answer |
+| Ask Forkcast | Cognee recall, phrased by a short Claude call through AIsa |
 | Security scan | Snyk inside each build sandbox (already in the pipeline) |
 | Provenance | Entire: enabled on this repo, and `checkpoint explain` for each node |
 | Dev runner | `concurrently` |
