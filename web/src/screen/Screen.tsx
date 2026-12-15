@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRoom } from '../useRoom';
 import { useSecondsLeft, clock, Qr } from '../ui';
-import type { ViewPhase } from '../view';
+import type { Card, ViewPhase } from '../view';
 import { Lobby } from './Lobby';
 import { Submit } from './Submit';
 import { Board } from './Board';
 import { Merge } from './Merge';
+import { CardDetail } from './CardDetail';
 
 const PHASE_LABEL: Record<ViewPhase, string> = {
   lobby: 'Join the game', submit: 'Ideas', build: 'Building', merge: 'Merging',
@@ -15,21 +16,25 @@ export function Screen() {
   const api = useRoom();
   const { room, info, connected } = api;
   const left = useSecondsLeft(room?.phaseEndsAt ?? null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = (c: Card) => setOpenId(c.id);
 
   // Host advances with → or N (keyboard on the demo laptop).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input, textarea')) return;
+      if ((e.target as HTMLElement)?.closest('input, textarea') || openId) return;
       if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'n') api.next();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [api]);
+  }, [api, openId]);
 
   if (!room) {
     return <div className="screen"><div className="connecting">{connected ? 'Loading the room…' : 'Connecting to the game…'}</div></div>;
   }
 
+  // Look the open card up on every render so the panel stays live while the agent works.
+  const openCard = openId ? room.cards.find((c) => c.id === openId) : undefined;
   const joinUrl = info?.joinUrl ?? `${location.origin}/?room=${room.code}`;
 
   return (
@@ -46,8 +51,8 @@ export function Screen() {
       <main className="screen-body">
         {room.phase === 'lobby' && <Lobby room={room} joinUrl={joinUrl} />}
         {room.phase === 'submit' && <Submit room={room} />}
-        {room.phase === 'build' && <Board room={room} />}
-        {room.phase === 'merge' && <Merge room={room} />}
+        {room.phase === 'build' && <Board room={room} onOpen={open} />}
+        {room.phase === 'merge' && <Merge room={room} onOpen={open} />}
       </main>
 
       <footer className="footer">
@@ -60,6 +65,8 @@ export function Screen() {
         {!connected && <span className="mock-tag">Reconnecting…</span>}
         <button className="host-next" onClick={() => api.next()}>Next ▸</button>
       </footer>
+
+      {openCard && <CardDetail card={openCard} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

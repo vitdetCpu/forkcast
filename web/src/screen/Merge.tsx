@@ -16,7 +16,7 @@ function outcomeText(c: Card): string {
   }
 }
 
-export function Merge({ room }: { room: ViewRoom }) {
+export function Merge({ room, onOpen }: { room: ViewRoom; onOpen?: (c: Card) => void }) {
   const withPr = room.cards.filter((c) => c.prNumber);
   const done = room.merge.status === 'done';
   const merged = room.cards.filter((c) => c.status === 'merged').length;
@@ -33,7 +33,7 @@ export function Merge({ room }: { room: ViewRoom }) {
             const active = c.merge?.outcome === 'merging';
             const waiting = c.prNumber && (!c.merge || c.merge.outcome === 'waiting');
             return (
-              <div key={c.id} className={`merge-row tone-${c.tone}${active ? ' active' : ''}${!c.prNumber || waiting ? ' dim' : ''}`}>
+              <div key={c.id} onClick={() => onOpen?.(c)} role={onOpen ? 'button' : undefined} className={`merge-row tone-${c.tone}${active ? ' active' : ''}${!c.prNumber || waiting ? ' dim' : ''}`}>
                 <span className="icon"><StatusIcon card={c} /></span>
                 <span className="title">
                   {c.prNumber ? `#${c.prNumber} ` : ''}{c.prompt} <span className="who">· {c.playerName}</span>

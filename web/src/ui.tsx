@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import type { Card, Memory } from './view';
+import type { Card, Memory, Review, ReviewFinding } from './view';
 
 export function useNow(ms = 500) {
   const [now, setNow] = useState(() => Date.now());
@@ -58,6 +58,31 @@ export function StatusIcon({ card }: { card: Card }) {
 const SOURCE: Record<Memory['source'], string> = { round: 'past round', checkpoint: 'checkpoint', snyk: 'Snyk finding' };
 export const sourceLabel = (m: Memory) => SOURCE[m.source] ?? m.source;
 
+const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
+export const bySeverity = <T extends { severity: keyof typeof SEV_RANK }>(xs: T[]) =>
+  [...xs].sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
+export const sevTone = (s: keyof typeof SEV_RANK) => (s === 'critical' || s === 'high' ? 'bad' : s === 'medium' ? 'warn' : 'muted');
+
+/** Luxor Code Reviewer's verdict in a few words, with a badge tone. */
+export function reviewVerdict(r: Review): { label: string; tone: 'good' | 'warn' | 'bad' | 'muted' } {
+  if (r.state === 'pending') return { label: 'Reviewing…', tone: 'muted' };
+  const serious = r.findings.some((f) => f.severity === 'critical' || f.severity === 'high');
+  if (r.state === 'changes_requested' || serious) return { label: 'Changes asked', tone: 'bad' };
+  if (r.state === 'approved') return { label: 'Approved', tone: 'good' };
+  const n = r.findings.length;
+  return { label: n ? `${n} note${n === 1 ? '' : 's'}` : 'Commented', tone: n ? 'warn' : 'good' };
+}
+
+/** The finding worth a line on the card: the worst one, skipping lows on an approved PR. */
+export function topFinding(r?: Review): ReviewFinding | undefined {
+  if (!r || r.state === 'pending') return undefined;
+  const [worst] = bySeverity(r.findings);
+  if (!worst || (worst.severity === 'low' && r.state === 'approved')) return undefined;
+  return worst;
+}
+
+export const where = (f: { file?: string; line?: number }) => (f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : '');
+
 /** Snyk + Luxor review as a few short badges. */
 export function Badges({ card }: { card: Card }) {
   const out: JSX.Element[] = [];
@@ -69,12 +94,9 @@ export function Badges({ card }: { card: Card }) {
     else if (med) out.push(<span key="snyk" className="badge warn">Snyk: {med} medium</span>);
     else out.push(<span key="snyk" className="badge good">Snyk: clean</span>);
   }
-  const r = card.review;
-  if (r && r.state !== 'pending') {
-    const worst = r.findings.find((f) => f.severity === 'critical' || f.severity === 'high');
-    if (r.state === 'changes_requested' || worst) out.push(<span key="rev" className="badge bad">Review: changes asked</span>);
-    else if (r.state === 'approved') out.push(<span key="rev" className="badge good">Review: approved</span>);
-    else out.push(<span key="rev" className="badge warn">Review: {r.findings.length} note{r.findings.length === 1 ? '' : 's'}</span>);
+  if (card.review) {
+    const v = reviewVerdict(card.review);
+    out.push(<span key="rev" className={`badge ${v.tone}`}>Luxor review: {v.label}</span>);
   }
   return out.length ? <div className="badges">{out}</div> : null;
 }
