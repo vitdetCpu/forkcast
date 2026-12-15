@@ -1,0 +1,13 @@
+lets only support react apps. maybe use ngrok to host?
+
+---
+
+yes, update scope
+
+---
+
+and push
+
+---
+
+start a claude session in orca to start building. what should eb the order of build
