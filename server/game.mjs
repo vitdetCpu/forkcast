@@ -1,5 +1,6 @@
 // Forkcast game: one room, phases lobby -> submit -> build -> merge -> submit ... (SCOPE §8c:
-// every request is built, no voting).
+// every request is built, no voting). Requests are built in sequence, each on top of the last
+// one that passed, so every passing request ends up in the live app at /preview/main/.
 // Holds the Room (shared/types.ts), runs builds through the orchestrator, and records outcomes
 // in team memory. No transport here: index.mjs wires it to Socket.IO.
 
@@ -36,17 +37,19 @@ export function createGame({
     fs.cpSync(src, dst, { recursive: true });
   }
 
-  /** Builds are done: the best one becomes the live app and the base for the next round. */
+  /** Builds are done (each passing one is already live): summarise the round. */
   function enterMerge() {
-    closeRound();
     publishTrunk();
-    const kept = room.nodes[room.parentId];
+    const nodes = roundNodes();
+    const live = nodes.filter((n) => n.status === 'merged');
     room.merge = {
       status: 'done',
       round: room.round,
-      current: kept?.id,
+      current: room.parentId,
       previewUrl: '/preview/main/',
-      summary: kept && kept.id !== 'main' ? `"${kept.prompt}" by ${kept.playerName} is now live` : 'No build passed this round',
+      summary: live.length
+        ? `${live.length} of ${nodes.length} requests are live: ${live.map((n) => n.playerName).join(', ')}`
+        : 'No build passed this round',
     };
     setPhase('merge', durations.review);
   }
@@ -128,35 +131,52 @@ export function createGame({
     save();
   }
 
+  /**
+   * Every request is built, one after another, each on top of the previous one that passed, so
+   * every passing request ends up in the live app (/preview/main/ updates after each one).
+   */
   function startBuilds() {
-    const ranked = roundSubs().sort((a, b) => b.voterIds.length - a.voterIds.length || a.id.localeCompare(b.id));
-    const picked = ranked.slice(0, winners);
-    const parent = room.nodes[room.parentId];
-    for (const s of ranked.slice(winners)) {
-      remember(`Round ${room.round}: "${s.text}" by ${room.players[s.playerId]?.name ?? 'someone'} got ${s.voterIds.length} votes and lost the vote, so it was not built.`, s.id);
-    }
+    const subs = roundSubs().slice(0, winners); // submission order: first to submit builds first
     setPhase('build');
-    for (const s of picked) {
+    const nodes = subs.map((s) => {
       const node = {
-        id: id6(), parentId: parent.id, round: room.round, prompt: s.text,
+        id: id6(), parentId: room.parentId, round: room.round, prompt: s.text,
         playerId: s.playerId, playerName: room.players[s.playerId]?.name ?? 'someone',
-        status: 'queued', branch: '', paused: false, ticker: [], votes: s.voterIds.length,
+        status: 'queued', branch: '', paused: false, ticker: [],
       };
       node.branch = `node/${node.id}`;
       room.nodes[node.id] = node;
-      build(node, parent.commitSha || 'main');
-    }
+      return node;
+    });
+    nodes.forEach((n, i) => { if (i) n.ticker = [`waiting for ${nodes[i - 1].playerName}'s build to finish`]; });
+    save();
+    chain(nodes);
   }
 
-  function build(node, parentSha) {
-    orch.build({ nodeId: node.id, parentSha, prompt: node.prompt }, (e) => apply(node.id, e))
-      .catch((err) => apply(node.id, { type: 'status', nodeId: node.id, status: 'failed', error: err.message }))
-      .finally(() => {
-        if (room.phase === 'build' && roundNodes().every((n) => FINAL.has(n.status))) {
-          enterMerge();
-          save();
-        }
-      });
+  async function chain(nodes) {
+    for (const node of nodes) {
+      const parent = room.nodes[room.parentId];
+      node.parentId = parent.id;
+      try {
+        await orch.build({ nodeId: node.id, parentSha: parent.commitSha || 'main', prompt: node.prompt }, (e) => apply(node.id, e));
+      } catch (err) {
+        apply(node.id, { type: 'status', nodeId: node.id, status: 'failed' });
+        apply(node.id, { type: 'tick', nodeId: node.id, line: `build failed: ${err.message}` });
+      }
+      if (node.status === 'ready' && node.commitSha) {
+        // In the live app now; the next request builds on top of it.
+        node.status = 'merged';
+        room.parentId = node.id;
+        publishTrunk();
+        remember(`Round ${room.round}: "${node.prompt}" by ${node.playerName} was built on top of "${parent.prompt}" and is live in the app (node ${node.id}).`, node.id);
+      } else {
+        const why = node.status === 'broken' ? 'broke the build' : 'failed to build';
+        remember(`Round ${room.round}: "${node.prompt}" by ${node.playerName} ${why}, so it was left out of the app (node ${node.id}).`, node.id);
+      }
+      onNode(node);
+      save();
+    }
+    if (room.phase === 'build') { enterMerge(); save(); }
   }
 
   /** Fold a BuildEvent into its node. */
@@ -177,23 +197,6 @@ export function createGame({
     }
     onNode(n);
     save();
-  }
-
-  /** Review is over: the most-kept healthy fork becomes the trunk, the rest are pruned. */
-  function closeRound() {
-    const nodes = roundNodes();
-    if (!nodes.length) return;
-    const score = (n) => (n.status === 'ready' ? 1000 : n.status === 'broken' ? 0 : -1000) + (n.keepVoterIds?.length ?? 0) * 10 + (n.votes ?? 0);
-    const kept = [...nodes].sort((a, b) => score(b) - score(a))[0];
-    if (kept.status === 'failed') return; // nothing usable: stay on the current trunk
-    room.parentId = kept.id;
-    kept.status = 'merged';
-    remember(`Round ${room.round}: "${kept.prompt}" by ${kept.playerName} was kept and became the new trunk (${kept.keepVoterIds?.length ?? 0} keep votes, node ${kept.id}).`, kept.id);
-    for (const n of nodes) {
-      if (n.id === kept.id) continue;
-      const why = n.status === 'ready' ? `built fine but "${kept.prompt}" was picked as the live app` : `was not used because it ${n.status === 'broken' ? 'broke the build' : 'failed to build'}`;
-      remember(`Round ${room.round}: "${n.prompt}" by ${n.playerName} ${why} (node ${n.id}).`, n.id);
-    }
   }
 
   // ---- player actions ------------------------------------------------------------------
