@@ -63,9 +63,16 @@ The agents share a team memory, so each round learns from the earlier ones.
 `qwen3.7-flash` and `jina-embeddings-v3`. Memory lives in the `forkcast_cognee_storage` volume
 and survives restarts.
 
-- Recall uses `CHUNKS` search (about 1 s) and drops hits with a distance above
-  `COGNEE_MAX_DISTANCE` (0.42).
-- `ask` uses `GRAPH_COMPLETION` (about 15 s).
+- Memories go into three datasets, so every 🧠 line and answer shows its source:
+  `forkcast_rounds` (what was built, won, lost, kept or pruned), `forkcast_checkpoints` (Entire
+  checkpoints) and `forkcast_security` (Snyk issues with blame). `COGNEE_DATASET` changes the
+  `forkcast` prefix, which isolates one game or team from another.
+- Recall uses `CHUNKS` search across the three datasets (about 1 s) and drops hits with a distance
+  above `COGNEE_MAX_DISTANCE` (0.42).
+- `ask` uses `GRAPH_COMPLETION` (about 15 s) through Cognee's **MCP server** (`COGNEE_MCP_URL`,
+  started by the same script) as an MCP client, with REST as fallback. Writes and pre-build recall
+  stay on REST: REST recall returns the score and dataset per hit, and MCP `remember` in background
+  mode stored Cognee's own status notes as memories in testing.
 - Writes run in the background, because cognify takes 30–40 s.
 - Every memory is also written to `state/memory.jsonl`, which is used if Cognee is down.
 

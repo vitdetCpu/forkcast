@@ -18,7 +18,7 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 | V3 | Server starts builds through `createOrchestrator()` for the top-voted ideas, folds `BuildEvent`s into `room.nodes` | Nodes appear and update live in `room` | ✅ done |
 | V4 | Review outcome: record the kept fork (new trunk) and the pruned ones into memory (`improve`, the learning bonus) | Next round's recall mentions what won or lost | ✅ done |
 | V5 | Ask Forkcast endpoint: question → Cognee recall over checkpoints and rounds → short answer with the checkpoint ID | `POST /api/ask` returns an answer citing a checkpoint | ✅ done |
-| V6 | Memory quality: separate datasets per source (`rounds`, `checkpoints`, `security`), MCP server instead of REST (MCP bonus), isolation per room | Answers show which source they came from | not started |
+| V6 | Memory quality: separate datasets per source (`rounds`, `checkpoints`, `security`), MCP server instead of REST (MCP bonus), isolation per room | Answers show which source they came from | ✅ done: datasets `forkcast_rounds/_checkpoints/_security`, Ask via Cognee MCP (writes + recall stay REST, see README), isolation by `COGNEE_DATASET` prefix |
 | V7 | Make sure the demo's recall comes from **Cognee**, not the file fallback (if the app works the same without Cognee, we're disqualified) | Demo with `MEMORY=cognee`, fallback only on errors | not started |
 | V8 | Make the repo public and mirror it on Entire (`entire repo mirror add`) | Repo visible on entire.io with checkpoints | not started |
 

@@ -9,6 +9,7 @@
     "server:mock": "ORCH=mock node server/index.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@vercel/sandbox": "^5.3.1",
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
