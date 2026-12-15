@@ -25,11 +25,12 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 
 ## Sean: sandboxes and screens
 
-**Owns:** `orchestrator/sandboxes/daytona.mjs` (new), `web/` (new React app), `data/` seed files.
+**Owns:** `orchestrator/sandboxes/luxor.mjs` (new), `web/` (new React app), `data/` seed files.
 
 | # | Task | Done when | Status |
 |---|---|---|---|
-| S1 | **Daytona adapter** `orchestrator/sandboxes/daytona.mjs`, same interface as `vercel.mjs`, plus a snapshot with Claude Code, Snyk and Entire. Commit it in a tracked session: **this is our demo decision checkpoint.** | `SANDBOX=daytona node spike.mjs "..."` gives a public preview URL | not started |
+| S1 | **Luxor adapter** `orchestrator/sandboxes/luxor.mjs` (`@luxorai/sandbox`), same interface as `vercel.mjs`. Base image has Node and Claude Code; add Snyk and Entire with a template. Commit it in a tracked session: **this is our demo decision checkpoint.** | `SANDBOX=luxor node spike.mjs "..."` gives a preview URL that opens on a phone without login | not started |
+| S1b | **Luxor Code Reviewer**: install the GitHub App on `forkcast-playground`, then read each PR's Luxor review back through the GitHub API and show its findings on the card | A build's card shows the reviewer's verdict and top findings | not started |
 | S2 | `web/` app: Vite + React, built and served by the game server. Two routes: `/screen` (projector) and `/` (phone). | Runs against a mock `Room` | not started |
 | S3 | **Big screen**: lobby (QR + room code + players), submit (countdown, live submissions) | Readable from the back of the room, nothing under ~20px | not started |
 | S4 | **PR board**: one card per request with its working agent, status colour, live ticker, 🧠 memory lines, PR number when ready; then the merge view (PRs merging one by one, conflicts resolved) | Matches the build mock-up in SCOPE.md §4 | not started |

@@ -110,9 +110,10 @@ To make it look good on stage:
 | Room state | In memory, plus a JSON snapshot on disk |
 | Big screen and phones | Vite + React, built and served by Express |
 | PR board | Plain React (no React Flow) |
-| Pull requests | GitHub API with `GH_PAT` on the playground repo: open a PR per build; the main agent merges them |
+| Pull requests | GitHub API with `GH_PAT` on the playground repo: open a PR per build; Luxor reviews it; the main agent merges them |
 | QR join | `qrcode` npm package |
-| Build sandboxes | **Daytona** (`@daytonaio/sdk`, Tier 3: full internet), new adapter `orchestrator/sandboxes/daytona.mjs`, prebuilt snapshot, public preview links |
+| Build sandboxes | **Luxor Agent Cloud** sandboxes (`@luxorai/sandbox`, key in `LUXOR_API_KEY`), new adapter `orchestrator/sandboxes/luxor.mjs`. Each is its own VM; the base image already has Node 24 and Claude Code. Previews via `session.exposePort(3000)`. Pause/resume map onto the orchestrator interface. |
+| PR review | **Luxor Code Reviewer** GitHub App on `forkcast-playground`. It reviews each build's PR when it opens (summary plus inline comments, Critical/High/Medium/Low) and approves clean ones. $1 per review. No API: we read its review and comments back through the GitHub API. |
 | Coding agent | Claude Code headless (`orchestrator/pipeline.mjs`) |
 | Model provider (everything) | **AIsa**, one key (`AISA_API_KEY`). Claude Code via `https://api.aisa.one` (free `qwen3.7-flash` for practice, `claude-sonnet-5-5` for the demo; Claude draws on paid balance) |
 | Memory | **Cognee** in a long-lived Daytona sandbox (auto-stop off), MCP server over HTTP. The orchestrator recalls before each build and writes after each node and after review. |
@@ -124,8 +125,8 @@ To make it look good on stage:
 | Provenance | Entire: enabled on this repo, and `checkpoint explain` for each node |
 | Dev runner | `concurrently` |
 
-- **Build pipeline (exists: `orchestrator/`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → open PR → status `ready` / `broken` / `failed`. Then the **merge step**: a main agent (Claude Code in one sandbox on `main`) merges every PR, resolves conflicts, runs the health check and Snyk on the result, and pushes.
-- **Sandboxes:** decided: **Daytona**. Existing Vercel and local Docker adapters stay as fallbacks.
+- **Build pipeline (exists: `orchestrator/`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → open PR → status `ready` / `broken` / `failed`. Then **Luxor Code Reviewer** reviews each PR, and the screen shows its findings. Then the **merge step**: a main agent (Claude Code in one Luxor sandbox on `main`) reads the Luxor reviews, fixes or notes blocking findings, merges every PR, resolves conflicts, runs the health check and Snyk on the result, and pushes.
+- **Sandboxes:** decided: **Luxor** (replaces Daytona, see §8c). Existing Vercel and local Docker adapters stay as fallbacks.
 - **Memory: Cognee (to add).**
   - *Write:* after each node, remember the prompt, player, outcome, files touched, Snyk issues with blame, and the Entire explain. After the merge, record which PRs merged cleanly, which conflicted and how the main agent resolved them, and whether the merged app passed its checks (`improve`, the learning bonus).
   - *Read:* before each build, recall what similar prompts did, what broke, which files keep causing merge conflicts, and what Snyk caught in the touched files. Pass the top few memories into the agent's prompt and stream them to the screen as 🧠 lines.
@@ -134,8 +135,8 @@ To make it look good on stage:
 - **Security (5%):** Snyk scan of this repo before submission. Fix what it finds.
 
 ## 8b. Decisions (12:55)
-- **Owners.** Vidit: Cognee implementation (memory sandbox, recall/write in the orchestrator) and the game server. Sean: Daytona sandbox adapter and the React screens (big screen + phone).
-- **Decision checkpoint for the demo:** the switch to Daytona. The adapter is committed in a tracked session, and its `explain` excerpt goes into Cognee as `data/checkpoint_<id>.md` for Ask Forkcast.
+- **Owners.** Vidit: Cognee implementation (memory sandbox, recall/write in the orchestrator) and the game server. Sean: sandbox adapter (now Luxor) and the React screens (big screen + phone).
+- **Decision checkpoint for the demo:** the switch to Luxor (was Daytona). The adapter is committed in a tracked session, and its `explain` excerpt goes into Cognee as `data/checkpoint_<id>.md` for Ask Forkcast.
 - **Seed data** so memory is not empty before round 1: the checkpoint excerpt, plus a short house-rules note for the guestbook (style, ideas that broke before).
 - **Restart demo at the tables, not only on stage.** Play two rounds before 4:30, restart Forkcast, show a 🧠 recall at the table.
 - **Repo:** Vidit (owner) makes it public and mirrors it on Entire.
@@ -146,6 +147,9 @@ To make it look good on stage:
 - **Every build becomes a PR** on `forkcast-playground`, not a fork in a tree. Nothing is pruned.
 - **A main agent merges all PRs** into `main` after the build phase, resolving conflicts. The next round builds on the merged `main`.
 - **Big screen** shows a PR board with the working agents, then the merge.
+- **Luxor replaces Daytona** for build sandboxes, and **Luxor Code Reviewer** reviews every PR before the main agent merges. Its findings show on each card and go into memory (what the reviewer flagged, in which files), so later agents avoid the same issues. Snyk stays for security scans (5% of the score).
+- **Open, Vidit's call:** the Cognee server was planned for a long-lived Daytona sandbox. It could move to a sticky Luxor sandbox (no timeout) so we use one provider.
+- **To check in the spike:** Luxor preview URLs must open on a judge's phone without logging in, and the game must still work through them. The docs don't say either way.
 - **Needs changes in Vidit's code and the shared contract** (not done yet): `Phase` without `vote`, `review` becomes `merge`; `NodeStatus` gets `merged` / `conflict` instead of `pruned`; `TreeNode` gets `prUrl` / `prNumber`, drops `votes` / `keepVoterIds`; the server builds every submission (not only the top-voted), opens a PR per build, runs the merge step, and records merge outcomes in memory instead of kept/pruned forks.
 
 ## 9. Out of scope

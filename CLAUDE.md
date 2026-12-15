@@ -10,12 +10,12 @@ Agents share one Cognee memory, so they learn from every past round, even after 
 
 ## Owners
 - **Vidit:** `orchestrator/memory/`, `scripts/cognee-up.sh`, `server/` (game server), Entire mirror.
-- **Sean:** `orchestrator/sandboxes/daytona.mjs`, `web/` (React screens), `data/` (seed files).
+- **Sean:** `orchestrator/sandboxes/luxor.mjs`, `web/` (React screens), `data/` (seed files).
 - **Shared:** `shared/types.ts`, `orchestrator/index.mjs`, `orchestrator/pipeline.mjs`. Change only after telling the other person.
 
 ## Stack
-Node + Express + Socket.IO (server) · Vite + React + React Flow (screens) · Daytona (build
-sandboxes, Tier 3) · Claude Code headless (agents) · **AIsa** for every model call · Cognee (memory)
+Node + Express + Socket.IO (server) · Vite + React (screens) · Luxor (build sandboxes and PR
+review) · Claude Code headless (agents) · **AIsa** for every model call · Cognee (memory)
 · Snyk (scans in the sandbox) · Entire (provenance). Details in SCOPE.md §8.
 
 ## Rules
