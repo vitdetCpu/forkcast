@@ -1,4 +1,4 @@
-import { statusLabel, StatusIcon, isWorking, Badges } from '../ui';
+import { statusLabel, StatusIcon, isWorking, Badges, topFinding, sevTone } from '../ui';
 import type { Card, ViewRoom } from '../view';
 
 export function Board({ room, onOpen }: { room: ViewRoom; onOpen?: (c: Card) => void }) {
@@ -30,8 +30,9 @@ function PrCard({ card, onOpen }: { card: Card; onOpen?: (c: Card) => void }) {
   const working = isWorking(card);
   const line = working ? card.ticker[card.ticker.length - 1] : '';
   const [first, ...rest] = card.memories;
+  const finding = topFinding(card.review);
   return (
-    <div className={`card tone-${card.tone}`} onClick={() => onOpen?.(card)} role={onOpen ? 'button' : undefined}>
+    <div className={`card tone-${card.tone}${first && finding ? ' dense' : ''}`} onClick={() => onOpen?.(card)} role={onOpen ? 'button' : undefined}>
       <div className="head">
         <span className="name">{card.playerName}</span>
         {card.prNumber && <span className="pr">PR #{card.prNumber}</span>}
@@ -41,7 +42,12 @@ function PrCard({ card, onOpen }: { card: Card; onOpen?: (c: Card) => void }) {
       {line && <div className="ticker">{working ? `${line}…` : line}</div>}
       {first && (
         <div className="mem" key={first.text}>
-          🧠 {first.text}{rest.length ? ` (+${rest.length} more)` : ''}
+          <span className="clamp">🧠 {first.text}{rest.length ? ` (+${rest.length} more)` : ''}</span>
+        </div>
+      )}
+      {finding && (
+        <div className={`review-line ${sevTone(finding.severity)}`}>
+          <span className="sev-word">{finding.severity}</span> <span>{finding.title}</span>
         </div>
       )}
       <Badges card={card} />
