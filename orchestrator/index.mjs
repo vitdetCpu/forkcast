@@ -1,0 +1,135 @@
+// Forkcast orchestrator: implements `Orchestrator` from shared/types.ts.
+//
+//   import { createOrchestrator } from './orchestrator/index.mjs';
+//   const orch = createOrchestrator({ onEvict: (nodeId) => markPaused(nodeId) });
+//   await orch.build({ nodeId, parentSha, prompt }, (event) => saveEvent(event));
+//
+// Each node's sandbox is named fc-<nodeId> and its code is pushed to branch node/<nodeId>, so
+// pause/resume/kill need no state beyond the nodeId and work across serverless invocations.
+//
+// Config comes from env (or opts.env):
+//   PLAYGROUND_REPO (owner/name), GH_PAT, SNYK_TOKEN
+//   SANDBOX = vercel (default) | local
+//   Agent model: AISA_API_KEY (+ AISA_MODEL), or USE_ANTHROPIC=1 + ANTHROPIC_API_KEY,
+//                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order
+//                unless USE_ANTHROPIC=1.
+//   MAX_LIVE_SANDBOXES (default 8; Vercel Hobby allows 10 at once)
+
+import { runBuild, prepareSandbox, startApp, sandboxName, branchName } from './pipeline.mjs';
+
+const PREFIX = 'fc-';
+const MIN_AGE_TO_EVICT_MS = 3 * 60_000; // never evict a sandbox that may still be building elsewhere
+
+const RULES = [
+  'You are editing a small Express guestbook app in this folder.',
+  'Make the smallest change that fully implements the request.',
+  'Keep `node server.js` working on process.env.PORT.',
+  'Do not touch .git, .claude, .entire or CLAUDE.md. Do not commit or push.',
+  'Finish in under 10 edits.',
+].join(' ');
+
+function agentConfig(env) {
+  if (env.USE_ANTHROPIC === '1') {
+    return { modelLabel: 'anthropic', agentEnv: { ANTHROPIC_API_KEY: required(env, 'ANTHROPIC_API_KEY') } };
+  }
+  const gateway = env.AISA_API_KEY
+    ? { url: 'https://api.aisa.one', key: env.AISA_API_KEY, model: env.AISA_MODEL || 'qwen3.7-flash' } // free tier
+    : env.NOVITA_API_KEY
+      ? { url: 'https://api.novita.ai/anthropic', key: env.NOVITA_API_KEY, model: env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct' }
+      : null;
+  if (!gateway) throw new Error('No agent model configured: set AISA_API_KEY, NOVITA_API_KEY or USE_ANTHROPIC=1');
+  return {
+    modelLabel: gateway.model,
+    agentEnv: {
+      ANTHROPIC_BASE_URL: gateway.url,
+      ANTHROPIC_AUTH_TOKEN: gateway.key,
+      ANTHROPIC_MODEL: gateway.model,
+      ANTHROPIC_SMALL_FAST_MODEL: gateway.model,
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: gateway.model,
+    },
+  };
+}
+
+function required(env, key) {
+  if (!env[key]) throw new Error(`Missing ${key}`);
+  return env[key];
+}
+
+/**
+ * @param {{ env?: Record<string, string|undefined>, sandbox?: 'vercel'|'local',
+ *           onEvict?: (nodeId: string) => void|Promise<void> }} [opts]
+ * @returns {import('../shared/types').Orchestrator & { config: object }}
+ */
+export function createOrchestrator(opts = {}) {
+  const env = opts.env ?? process.env;
+  const kind = opts.sandbox ?? env.SANDBOX ?? 'vercel';
+  const cfg = {
+    repo: required(env, 'PLAYGROUND_REPO'),
+    ghPat: env.GH_PAT,
+    snykToken: env.SNYK_TOKEN,
+    rules: RULES,
+    sandboxTimeoutMs: 30 * 60_000,
+    agentTimeoutMs: 240_000,
+    maxLive: Number(env.MAX_LIVE_SANDBOXES || 8),
+    ...agentConfig(env),
+  };
+  const building = new Set();
+  let adapter;
+  const Sandbox = async () => (adapter ??= (await import(`./sandboxes/${kind === 'local' ? 'local' : 'vercel'}.mjs`)).Sandbox);
+
+  // Keep under the concurrent-sandbox limit by stopping the oldest idle node sandboxes.
+  async function makeRoom() {
+    const S = await Sandbox();
+    const live = await S.listLive(PREFIX);
+    const excess = live.length - cfg.maxLive + 1;
+    if (excess <= 0) return;
+    const idle = live
+      .filter((s) => !building.has(s.name.slice(PREFIX.length)) && Date.now() - s.createdAt > MIN_AGE_TO_EVICT_MS)
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(0, excess);
+    for (const s of idle) {
+      await (await S.connect(s.name))?.kill();
+      await opts.onEvict?.(s.name.slice(PREFIX.length));
+    }
+  }
+
+  async function stop(nodeId) {
+    const S = await Sandbox();
+    await (await S.connect(sandboxName(nodeId)))?.kill();
+  }
+
+  return {
+    config: { sandbox: kind, model: cfg.modelLabel, repo: cfg.repo, maxLive: cfg.maxLive },
+
+    /** Resolves when done (never rejects): failures are emitted as status 'failed'. Returns the run record. */
+    async build(job, emit) {
+      building.add(job.nodeId);
+      try {
+        await makeRoom();
+        return await runBuild({ Sandbox: await Sandbox(), cfg, job, emit });
+      } catch (err) {
+        emit({ type: 'tick', nodeId: job.nodeId, line: `build failed: ${err?.message || err}` });
+        emit({ type: 'status', nodeId: job.nodeId, status: 'failed' });
+        await stop(job.nodeId).catch(() => {});
+        return { nodeId: job.nodeId, failed: err?.message || String(err), error: err };
+      } finally {
+        building.delete(job.nodeId);
+      }
+    },
+
+    /** Frees the node's sandbox. Its code stays on branch node/<id>, so resume can rebuild it. */
+    pause: stop,
+
+    /** Fresh sandbox from branch node/<id>, app started. Returns the new preview URL. */
+    async resume(nodeId) {
+      await makeRoom();
+      const { sbx } = await prepareSandbox(await Sandbox(), cfg, nodeId, branchName(nodeId));
+      const app = await startApp(sbx);
+      if (!(await app.healthy)) throw new Error(`node ${nodeId} resumed but app is not healthy`);
+      return app.previewUrl;
+    },
+
+    /** Same as pause for now; the branch is kept on GitHub. */
+    kill: stop,
+  };
+}
