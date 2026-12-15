@@ -5,13 +5,18 @@
 
 import 'dotenv/config';
 import fs from 'node:fs';
-import { Sandbox } from 'novita-sandbox';
+// LOCAL_SANDBOX=1 swaps the Novita sandbox for a local Docker container (see local-sandbox.mjs).
+const { Sandbox } = process.env.LOCAL_SANDBOX === '1'
+  ? await import('./local-sandbox.mjs')
+  : await import('novita-sandbox');
 
 const REPO = need('PLAYGROUND_REPO');
 need('NOVITA_API_KEY');
 const PROMPT = process.argv.slice(2).join(' ') || 'Add a dark mode toggle in the top right corner';
 const PARENT = process.env.PARENT || 'main';
-const MODEL = process.env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct';
+const MODEL = process.env.USE_AISA === '1'
+  ? process.env.AISA_MODEL || 'qwen3.7-flash' // free tier; claude-* needs a paid AIsa balance
+  : process.env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct';
 const NODE_ID = Math.random().toString(36).slice(2, 8);
 const BRANCH = `node/${NODE_ID}`;
 const APP = '/home/user/app';
@@ -55,8 +60,11 @@ if ! command -v node >/dev/null; then
   sudo apt-get install -y nodejs >/dev/null
 fi
 mkdir -p $HOME/.npm-global && npm config set prefix $HOME/.npm-global
-npm i -g @anthropic-ai/claude-code snyk >/dev/null 2>&1
-curl -fsSL https://entire.io/install.sh | bash >/dev/null 2>&1 || echo "WARN entire install failed"
+# Prebaked images already have these; skip the slow installs.
+if ! command -v claude >/dev/null || ! command -v snyk >/dev/null; then
+  npm i -g @anthropic-ai/claude-code snyk >/dev/null 2>&1
+fi
+command -v entire >/dev/null || curl -fsSL https://entire.io/install.sh | bash >/dev/null 2>&1 || echo "WARN entire install failed"
 git config --global user.email forkcast@example.com
 git config --global user.name Forkcast
 git clone -q https://github.com/${REPO}.git ${APP}
@@ -136,6 +144,14 @@ async function main() {
     const agentEnv =
       process.env.USE_ANTHROPIC === '1'
         ? { ANTHROPIC_API_KEY: need('ANTHROPIC_API_KEY') }
+        : process.env.USE_AISA === '1'
+        ? {
+            ANTHROPIC_BASE_URL: 'https://api.aisa.one',
+            ANTHROPIC_AUTH_TOKEN: need('AISA_API_KEY'),
+            ANTHROPIC_MODEL: MODEL,
+            ANTHROPIC_SMALL_FAST_MODEL: MODEL,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: MODEL,
+          }
         : {
             ANTHROPIC_BASE_URL: 'https://api.novita.ai/anthropic',
             ANTHROPIC_AUTH_TOKEN: process.env.NOVITA_API_KEY,
@@ -241,7 +257,7 @@ async function main() {
       cwd: APP,
       background: true,
     });
-    const previewUrl = `https://${sbx.getHost(3000)}`;
+    const previewUrl = sbx.previewUrl ? sbx.previewUrl(3000) : `https://${sbx.getHost(3000)}`;
     let healthy = false;
     for (let i = 0; i < 15 && !healthy; i++) {
       await new Promise((r) => setTimeout(r, 1000));
