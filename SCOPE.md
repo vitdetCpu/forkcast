@@ -105,12 +105,33 @@ To make it look good on stage:
 - **Repo is public and checkpoints include transcripts.** Sample data only. Check `entire checkpoint explain <id> --full` before pushing.
 
 ## 8. Under the hood (only what powers the above)
-- **Build pipeline (exists: `spike.mjs`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → status `ready` / `broken` / `failed`.
-- **Sandboxes:** adapters for Novita, Vercel (`sandbox.domain(3000)` gives a public preview) and local Docker. Pick the one with the most reliable embeddable preview and stop switching.
+
+### Final tech stack (agreed)
+| Function | Tool |
+|---|---|
+| Game server | Node + Express + Socket.IO, one process |
+| Room state | In memory, plus a JSON snapshot on disk |
+| Big screen and phones | Vite + React, built and served by Express |
+| Fork tree | React Flow (`@xyflow/react`) |
+| QR join | `qrcode` npm package |
+| Build sandboxes | **Daytona** (`@daytonaio/sdk`, Tier 3: full internet), new adapter `orchestrator/sandboxes/daytona.mjs`, prebuilt snapshot, public preview links |
+| Coding agent | Claude Code headless (`orchestrator/pipeline.mjs`) |
+| Build-agent model | AIsa / Novita for practice, Anthropic API for the demo |
+| Memory | **Cognee** in a long-lived Daytona sandbox (auto-stop off), MCP server over HTTP. The orchestrator recalls before each build and writes after each node and after review. |
+| Memory datasets | `rounds`, `checkpoints`, `security`, plus seed data |
+| Cognee's model | OpenAI |
+| Ontology (bonus) | Small OWL file: Round, Node, Player, Prompt, File, SnykIssue, Checkpoint |
+| Ask Forkcast | Cognee recall, with a short Claude prompt to phrase the answer |
+| Security scan | Snyk inside each build sandbox (already in the pipeline) |
+| Provenance | Entire: enabled on this repo, and `checkpoint explain` for each node |
+| Dev runner | `concurrently` |
+
+- **Build pipeline (exists: `orchestrator/`):** sandbox → check out parent on `node/<id>` → `entire enable` → Claude Code headless (model via Novita, AIsa or Anthropic) → commit → `entire checkpoint explain` → start app plus health check → Snyk code (and deps if changed) with blame to agent steps → push branch → status `ready` / `broken` / `failed`.
+- **Sandboxes:** decided: **Daytona**. Existing Vercel and local Docker adapters stay as fallbacks.
 - **Memory: Cognee (to add).**
   - *Write:* after each node, remember the prompt, player, votes, outcome, Snyk issues with blame, and the Entire explain. After review, record which fork was kept and which were pruned (`improve`, the learning bonus).
   - *Read:* before each build, recall what similar prompts did, what broke, and what Snyk caught in the touched files. Pass the top few memories into the agent's prompt and stream them to the screen as 🧠 lines.
-  - *How:* Cognee is Python and the orchestrator is Node. Run the **Cognee MCP server / API in Docker** and call it over HTTP (also earns the MCP bonus if agents use it directly).
+  - *How:* Cognee is Python and the orchestrator is Node. Run the **Cognee MCP server in a long-lived Daytona sandbox** and call it over HTTP from the orchestrator as an MCP client (MCP bonus).
 - **Contract:** add to `shared/types.ts` (tell your teammate first) something like `TreeNode.memory?: { recalled: { text: string; source: 'round' | 'checkpoint' | 'snyk'; ref?: string }[] }` and a `BuildEvent` of type `'memory'`.
 - **Security (5%):** Snyk scan of this repo before submission. Fix what it finds.
 
