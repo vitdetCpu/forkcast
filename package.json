@@ -9,6 +9,7 @@
     "server:mock": "ORCH=mock node server/index.mjs"
   },
   "dependencies": {
+    "@luxorai/sandbox": "^1.12.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@vercel/sandbox": "^5.3.1",
     "dotenv": "^16.6.1",
