@@ -119,6 +119,24 @@ function parseOss(text) {
   }
 }
 
+// `git diff -U0` -> { file: [[start, end], ...] } of lines added or changed in the new version.
+function changedLines(diffText) {
+  const map = {};
+  let file = null;
+  for (const line of diffText.split('\n')) {
+    if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice(6);
+    const m = file && line.match(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/);
+    if (m) {
+      const start = Number(m[1]);
+      const len = m[2] === undefined ? 1 : Number(m[2]);
+      if (len > 0) (map[file] ||= []).push([start, start + len - 1]);
+    }
+  }
+  return map;
+}
+
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+
 async function main() {
   lap(`node ${NODE_ID}: "${PROMPT}"`);
   lap(`model: ${process.env.USE_ANTHROPIC === '1' ? 'Anthropic API' : MODEL}`);
@@ -200,7 +218,8 @@ async function main() {
     lap(`agent finished in ${agentSecs}s, ${steps.length} tool calls, turns ${summary?.num_turns ?? '?'}`);
 
     // 4. Commit. Entire's hooks attach the session to this commit.
-    await sh(sbx, 'git add -A && git commit -q -m "forkcast $NODE_ID: $FORKCAST_PROMPT"', {
+    // Entire's own config (.claude/, .entire/) is per-sandbox setup, not part of the node's change.
+    await sh(sbx, "git add -A -- . ':(exclude).claude' ':(exclude).entire' && git commit -q -m \"forkcast $NODE_ID: $FORKCAST_PROMPT\"", {
       envs: { NODE_ID, FORKCAST_PROMPT: PROMPT.slice(0, 200) },
       allowFail: true,
     });
@@ -208,42 +227,78 @@ async function main() {
     const diff = (await sh(sbx, `git diff --stat ${PARENT} HEAD`, { allowFail: true })).stdout.trim();
     lap(`commit ${sha.slice(0, 8)}\n${diff}`);
 
-    // 5. Provenance from Entire. Print help too, so we learn its real flags.
-    const status = await sh(sbx, 'entire status', { allowFail: true });
-    const explain = await sh(sbx, 'entire explain', { allowFail: true, timeoutMs: 60_000 });
-    const explainHelp = await sh(sbx, 'entire explain --help', { allowFail: true });
-    lap(`entire status:\n${(status.stdout || status.stderr).trim()}`);
-    lap(`entire explain (exit ${explain.exitCode}):\n${(explain.stdout || explain.stderr).slice(0, 1500)}`);
+    // 5. Provenance from Entire: structured checkpoint for the commit, plus the short text view.
+    const [explainJson, explainShort] = await Promise.all([
+      sh(sbx, 'entire checkpoint explain HEAD --json', { allowFail: true, timeoutMs: 60_000 }),
+      sh(sbx, 'entire checkpoint explain HEAD --short', { allowFail: true, timeoutMs: 60_000 }),
+    ]);
+    let checkpoint = null;
+    try { checkpoint = JSON.parse(explainJson.stdout); } catch {}
+    const tokenUsage = checkpoint?.sessions?.[0]?.token_usage;
+    lap(checkpoint
+      ? `entire checkpoint ${checkpoint.checkpoint_id}: ${checkpoint.files_touched?.length ?? 0} files, ${tokenUsage?.api_call_count ?? '?'} api calls`
+      : `entire checkpoint explain failed (exit ${explainJson.exitCode}): ${(explainJson.stderr || explainJson.stdout).slice(0, 300)}`);
 
-    // 6. Scan code and dependencies at the same time. Exit code 1 means issues found.
-    await sh(sbx, 'npm install --silent', { allowFail: true, timeoutMs: 120_000 });
+    // 6. Start the app now so the health check overlaps the scans.
+    //    Reinstall only if this node changed dependencies (setup already installed the parent's).
+    const pkgChanged = (await sh(sbx, `git diff --name-only ${PARENT} HEAD -- package.json package-lock.json`, { allowFail: true })).stdout.trim() !== '';
+    if (pkgChanged) await sh(sbx, 'npm install --silent', { allowFail: true, timeoutMs: 120_000 });
+    // Kill anything the agent left running (it would hold :3000 and carries the agent's API key env).
+    await sh(sbx, 'pkill -f "node server.js"; fuser -k 3000/tcp 2>/dev/null; true', { allowFail: true });
+    await sbx.commands.run(P + 'env -i PATH="$PATH" HOME="$HOME" PORT=3000 node server.js > /tmp/app.log 2>&1', {
+      cwd: APP,
+      background: true,
+    });
+    const previewUrl = sbx.previewUrl ? sbx.previewUrl(3000) : `https://${sbx.getHost(3000)}`;
+    const healthCheck = (async () => {
+      for (let i = 0; i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { if ((await fetch(previewUrl)).ok) return true; } catch {}
+      }
+      return false;
+    })();
+
+    // 7. Scan. Exit code 1 means issues found. Dependency scan only when package files changed.
     const snykEnv = { envs: { SNYK_TOKEN: process.env.SNYK_TOKEN || '' }, allowFail: true, timeoutMs: 180_000 };
+    const scanStart = Date.now();
     const [code, oss] = await Promise.all([
       sh(sbx, 'snyk code test --json', snykEnv),
-      sh(sbx, 'snyk test --json', snykEnv),
+      pkgChanged ? sh(sbx, 'snyk test --json', snykEnv) : null,
     ]);
+    lap(`scans done in ${((Date.now() - scanStart) / 1000).toFixed(1)}s${pkgChanged ? '' : ' (deps unchanged, dependency scan skipped)'}`);
     const codeIssues = parseSarif(code.stdout);
-    const ossIssues = parseOss(oss.stdout);
+    const ossIssues = oss ? parseOss(oss.stdout) : [];
     if (!codeIssues) lap(`snyk code failed (exit ${code.exitCode}): ${(code.stdout || code.stderr).slice(0, 300)}`);
     if (!ossIssues) lap(`snyk test failed (exit ${oss.exitCode}): ${(oss.stdout || oss.stderr).slice(0, 300)}`);
     const issues = [...(codeIssues || []), ...(ossIssues || [])];
 
-    // 7. Blame: last agent step that touched the flagged file.
+    // 8. Blame: an issue is new if its line was added or changed by this node; credit the
+    //    last agent edit to that file. Issues on untouched lines were inherited from the parent.
+    const changed = changedLines((await sh(sbx, `git diff -U0 ${PARENT} HEAD`, { allowFail: true })).stdout);
     for (const issue of issues) {
-      if (!issue.file) continue;
-      const idx = steps.findLastIndex((s) => s.file && (s.file === issue.file || s.file.endsWith(issue.file)));
+      if (issue.source === 'deps') { issue.introduced = true; continue; } // only scanned when deps changed
+      const ranges = issue.file && changed[issue.file];
+      issue.introduced = !!ranges?.some(([a, b]) => issue.line >= a && issue.line <= b);
+      if (!issue.introduced) continue;
+      const idx = steps.findLastIndex((s) => EDIT_TOOLS.has(s.tool) && s.file && (s.file === issue.file || s.file.endsWith(issue.file)));
       if (idx >= 0) issue.blame = { stepIndex: idx, summary: steps[idx].summary };
     }
-    const count = (src) => ({
-      high: issues.filter((i) => i.source === src && i.severity === 'high').length,
-      medium: issues.filter((i) => i.source === src && i.severity === 'medium').length,
-      low: issues.filter((i) => i.source === src && i.severity === 'low').length,
+    const count = (src, list = issues) => ({
+      high: list.filter((i) => i.source === src && i.severity === 'high').length,
+      medium: list.filter((i) => i.source === src && i.severity === 'medium').length,
+      low: list.filter((i) => i.source === src && i.severity === 'low').length,
     });
-    const snyk = { code: count('code'), deps: count('deps'), issues };
-    lap(`snyk: code ${JSON.stringify(snyk.code)} deps ${JSON.stringify(snyk.deps)}`);
-    for (const i of issues) lap(`  ${i.severity.toUpperCase()} [${i.source}] ${i.title}${i.file ? ` (${i.file}:${i.line})` : ''}${i.blame ? `  <- ${i.blame.summary}` : ''}`);
+    const introduced = issues.filter((i) => i.introduced);
+    const snyk = {
+      code: count('code'), deps: count('deps'),                              // everything in the tree
+      newCode: count('code', introduced), newDeps: count('deps', introduced), // added by this node
+      depsScanned: pkgChanged,
+      issues,
+    };
+    lap(`snyk: code ${JSON.stringify(snyk.code)} deps ${JSON.stringify(snyk.deps)} | new code ${JSON.stringify(snyk.newCode)} new deps ${JSON.stringify(snyk.newDeps)}`);
+    for (const i of issues) lap(`  ${i.severity.toUpperCase()} [${i.source}] ${i.introduced ? 'NEW' : 'inherited'} ${i.title}${i.file ? ` (${i.file}:${i.line})` : ''}${i.blame ? `  <- ${i.blame.summary}` : ''}`);
 
-    // 8. Push the branch. Token lives only in this command's env.
+    // 9. Push the branch. Token lives only in this command's env.
     if (process.env.GH_PAT) {
       const push = await sh(sbx, `git push -q "https://x-access-token:$GH_PAT@github.com/${REPO}.git" ${BRANCH}`, {
         envs: { GH_PAT: process.env.GH_PAT },
@@ -252,23 +307,18 @@ async function main() {
       lap(push.exitCode === 0 ? `pushed ${BRANCH}` : `push failed: ${push.stderr?.slice(0, 200)}`);
     }
 
-    // 9. Start the app with an empty environment so no key can leak through it.
-    await sbx.commands.run(P + 'env -i PATH="$PATH" HOME="$HOME" PORT=3000 node server.js > /tmp/app.log 2>&1', {
-      cwd: APP,
-      background: true,
-    });
-    const previewUrl = sbx.previewUrl ? sbx.previewUrl(3000) : `https://${sbx.getHost(3000)}`;
-    let healthy = false;
-    for (let i = 0; i < 15 && !healthy; i++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      try { healthy = (await fetch(previewUrl)).ok; } catch {}
-    }
+    // 10. Health check result (the app was started with an empty environment so no key can leak).
+    const healthy = await healthCheck;
     if (!healthy) {
       const log = await sh(sbx, 'tail -20 /tmp/app.log', { allowFail: true });
       lap(`app NOT healthy. /tmp/app.log:\n${log.stdout}`);
     }
 
-    const status2 = !healthy ? 'broken' : snyk.code.high + snyk.deps.high > 0 ? 'red' : snyk.code.medium + snyk.deps.medium > 0 ? 'amber' : 'green';
+    // Color reflects what this node introduced; inherited issues stay listed but don't recolor it.
+    const status2 = !healthy ? 'broken'
+      : snyk.newCode.high + snyk.newDeps.high > 0 ? 'red'
+      : snyk.newCode.medium + snyk.newDeps.medium > 0 ? 'amber'
+      : 'green';
     const result = {
       nodeId: NODE_ID,
       prompt: PROMPT,
@@ -289,8 +339,9 @@ async function main() {
         costUsd: summary?.total_cost_usd,
         filesChanged: [...new Set(steps.map((s) => s.file).filter(Boolean))],
         steps: steps.map(({ tool, file, summary }) => ({ tool, file, summary })),
-        explain: (explain.stdout || explain.stderr || '').slice(0, 20_000),
-        explainHelp: (explainHelp.stdout || explainHelp.stderr || '').slice(0, 5_000),
+        tokens: tokenUsage ? tokenUsage.input_tokens + tokenUsage.output_tokens : undefined,
+        checkpoint,
+        explain: (explainShort.stdout || explainShort.stderr || '').slice(0, 20_000),
       },
     };
     fs.mkdirSync('runs', { recursive: true });
