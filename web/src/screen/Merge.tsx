@@ -2,7 +2,11 @@ import { StatusIcon } from '../ui';
 import type { Card, ViewRoom } from '../view';
 
 function outcomeText(c: Card): string {
-  if (!c.prNumber) return c.status === 'failed' ? 'No PR: agent gave up' : 'No PR: build failed';
+  if (!c.prNumber) {
+    if (c.status === 'failed') return 'No PR: agent gave up';
+    if (c.status === 'broken') return 'No PR: build failed';
+    return 'Built · no PR yet';
+  }
   switch (c.merge?.outcome) {
     case 'merging': return 'Merging…';
     case 'clean': return 'Merged';

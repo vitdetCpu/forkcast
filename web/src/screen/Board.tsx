@@ -13,15 +13,18 @@ export function Board({ room, onOpen }: { room: ViewRoom; onOpen?: (c: Card) => 
         </span>
       </div>
       {room.cards.length === 0 && <div className="empty-board">Starting the agents…</div>}
-      <div className="board" style={{ gridTemplateColumns: `repeat(${columns(room.cards.length)}, minmax(0, 1fr))` }}>
+      <div className="board" style={{
+        gridTemplateColumns: `repeat(${columns(room.cards.length)}, minmax(0, 1fr))`,
+        gridAutoRows: room.cards.length <= 3 ? 'auto' : undefined, alignContent: 'start',
+      }}>
         {room.cards.map((c) => <PrCard key={c.id} card={c} onOpen={onOpen} />)}
       </div>
     </>
   );
 }
 
-/** 3 → one row of 3, 6 → 3×2, 8 → 4×2, 12 → 4×3: fills the projector without scrolling. */
-const columns = (n: number) => (n <= 3 ? Math.max(n, 1) : n <= 4 ? 2 : n <= 6 ? 3 : 4);
+/** Up to 6 cards → 3 columns, more → 4 (8 → 4×2, 12 → 4×3): fills the projector without scrolling. */
+const columns = (n: number) => (n <= 6 ? 3 : 4);
 
 function PrCard({ card, onOpen }: { card: Card; onOpen?: (c: Card) => void }) {
   const working = isWorking(card);
