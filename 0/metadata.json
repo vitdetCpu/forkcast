@@ -1,0 +1,99 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01M9XQK7SY0V3CJRCW8RX7434P",
+  "session_id": "de2372c1-fa32-41eb-b547-eef708a4c273",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-15T20:51:40.398231Z",
+  "branch": "seanchiuai/run-the-app",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "SCOPE.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "4f16eb714ab9",
+  "checkpoint_transcript_start": 523,
+  "transcript_lines_at_start": 523,
+  "compact_transcript_start": 50,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 3063,
+    "cache_read_tokens": 474115,
+    "output_tokens": 1898,
+    "api_call_count": 3,
+    "subagent_tokens": {
+      "input_tokens": 10,
+      "cache_creation_tokens": 34185,
+      "cache_read_tokens": 66717,
+      "output_tokens": 3666,
+      "api_call_count": 5
+    },
+    "subagent_tokens_complete": true
+  },
+  "session_token_usage": {
+    "input_tokens": 94,
+    "cache_creation_tokens": 205219,
+    "cache_read_tokens": 5310541,
+    "output_tokens": 20121,
+    "api_call_count": 42,
+    "subagent_tokens": {
+      "input_tokens": 10,
+      "cache_creation_tokens": 34185,
+      "cache_read_tokens": 66717,
+      "output_tokens": 3666,
+      "api_call_count": 5
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 28,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 22,
+      "key_context": 6,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01WEeuNeYEgww2vzWfLc5JHE",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "orca-cli"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "d3cf4d05fdd8",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 160,
+        "end": 161,
+        "entry_ids": [
+          "22bec30a-b5b9-4683-956d-79f3a028e174"
+        ],
+        "tool_use_id": "toolu_01WEeuNeYEgww2vzWfLc5JHE"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01WEeuNeYEgww2vzWfLc5JHE"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: orca-cli",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
