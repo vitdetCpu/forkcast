@@ -43,6 +43,7 @@ lap(`sandbox: ${orch.config.sandbox} | model: ${orch.config.model}`);
 const run = await orch.build(job, (e) => {
   if (e.type === 'status') lap(`status -> ${e.status}`);
   if (e.type === 'tick') lap(`  ${e.line}`);
+  if (e.type === 'memory') for (const m of e.recalled) lap(`  🧠 [${m.source}] ${m.text}`);
   if (e.type === 'result') {
     for (const i of e.snyk.issues) {
       lap(`  ${i.severity.toUpperCase()} [${i.source}] ${i.introduced ? 'NEW' : 'inherited'} ${i.title}${i.file ? ` (${i.file}:${i.line})` : ''}${i.blame ? `  <- ${i.blame.summary}` : ''}`);

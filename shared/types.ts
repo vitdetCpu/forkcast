@@ -35,9 +35,18 @@ export interface TreeNode {
   commitSha?: string;
   sandboxId?: string; previewUrl?: string; paused: boolean;
   ticker: string[];           // last 20 agent steps
-  snyk?: { code: Counts; deps: Counts; issues: Issue[] };
+  // code/deps count the whole tree; newCode/newDeps only what this node introduced (drives color)
+  snyk?: { code: Counts; deps: Counts; newCode: Counts; newDeps: Counts; depsScanned: boolean; issues: Issue[] };
   provenance?: Provenance;
+  memory?: { recalled: Memory[] }; // what the agent recalled before building (🧠 lines)
   startedAt?: number; finishedAt?: number;
+}
+
+// One remembered lesson from earlier rounds.
+export interface Memory {
+  text: string;
+  source: 'round' | 'checkpoint' | 'snyk';
+  ref?: string;               // node id or Entire checkpoint id
 }
 
 export interface Issue {
@@ -45,13 +54,16 @@ export interface Issue {
   severity: 'high' | 'medium' | 'low';
   title: string; file?: string; line?: number;
   blame?: { stepIndex: number; summary: string }; // agent step that wrote it
+  introduced?: boolean;       // true if on a line this node added/changed; false = inherited
 }
 
 export interface Provenance {
   sessionId?: string; model: string; tokens?: number;
   filesChanged: string[];
   steps: { tool: string; file?: string; summary: string }[];
-  explain?: string;           // raw `entire explain` output
+  explain?: string;           // `entire checkpoint explain HEAD --short` output
+  checkpointId?: string;
+  memory?: { recalled: Memory[]; applied?: string };
 }
 
 export interface Orchestrator {
@@ -67,5 +79,6 @@ export interface Orchestrator {
 export type BuildEvent =
   | { type: 'status'; nodeId: string; status: NodeStatus }
   | { type: 'tick'; nodeId: string; line: string }
+  | { type: 'memory'; nodeId: string; recalled: Memory[] }
   | { type: 'result'; nodeId: string; commitSha: string; previewUrl: string;
       snyk: TreeNode['snyk']; provenance: Provenance };
