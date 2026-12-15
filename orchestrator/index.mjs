@@ -14,10 +14,11 @@
 //                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order
 //                unless USE_ANTHROPIC=1.
 //   MAX_LIVE_SANDBOXES (default 8; Vercel Hobby allows 10 at once)
-//   MEMORY = file (default, data/memory.jsonl) | none. Or pass opts.memory ({ recall, remember, add }).
+//   MEMORY = file (default, data/memory.jsonl) | cognee (COGNEE_URL) | none. Or pass opts.memory ({ recall, remember, add }).
 
 import { runBuild, prepareSandbox, startApp, sandboxName, branchName } from './pipeline.mjs';
 import { createFileMemory } from './memory/file.mjs';
+import { createCogneeMemory } from './memory/cognee.mjs';
 
 const PREFIX = 'fc-';
 const MIN_AGE_TO_EVICT_MS = 3 * 60_000; // never evict a sandbox that may still be building elsewhere
@@ -60,6 +61,7 @@ function required(env, key) {
 function memoryFor(env, given) {
   if (given !== undefined) return given;
   if (env.MEMORY === 'none') return null;
+  if (env.MEMORY === 'cognee') return createCogneeMemory({ url: env.COGNEE_URL, dataset: env.COGNEE_DATASET });
   return createFileMemory();
 }
 
