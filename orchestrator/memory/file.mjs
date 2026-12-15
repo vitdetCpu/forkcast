@@ -34,7 +34,7 @@ export function memoriesFromRecord(r) {
     out.push({
       source: 'snyk',
       ref: r.nodeId,
-      text: `${what} introduced a ${i.severity} Snyk issue in ${i.file}:${i.line}: ${i.title}${i.blame ? ` (written by "${i.blame.summary}")` : ''}.`,
+      text: `${what} (node ${r.nodeId}) introduced a ${i.severity} Snyk issue in ${i.file}:${i.line}: ${i.title}${i.blame ? ` (written by "${i.blame.summary}")` : ''}.`,
     });
   }
   if (r.provenance?.checkpointId) {
