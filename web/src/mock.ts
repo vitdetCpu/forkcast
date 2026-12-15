@@ -70,7 +70,7 @@ const SCRIPTS: Script[] = [
     id: 'x2p5hv', player: 'p4', prompt: 'Show messages as markdown with links',
     steps: [[0, 'Reading the app'], [3, 'Recalling past rounds'], [6, 'Editing Message.jsx'], [12, 'Rendering HTML from markdown'], [16, 'Building with vite'], [19, 'Scanning with Snyk'], [23, 'Opening the PR']],
     doneAt: 25, end: 'ready',
-    memory: [{ text: 'Snyk caught unescaped messages in App.jsx last round. Never use dangerouslySetInnerHTML.', source: 'snyk', ref: 'r2-snyk-3' }],
+    // no memory: this is what an agent does without a lesson to recall
     snyk: {
       code: { high: 1, medium: 0, low: 0 }, deps: zero, newCode: { high: 1, medium: 0, low: 0 }, newDeps: zero, depsScanned: true,
       issues: [{ source: 'code', severity: 'high', title: 'Cross-site scripting: message HTML rendered without sanitizing', file: 'src/Message.jsx', line: 12, introduced: true, blame: { stepIndex: 4, summary: 'Edit src/Message.jsx' } }],
