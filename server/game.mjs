@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O on a projector
-const FINAL = new Set(['ready', 'broken', 'failed', 'pruned']);
+const FINAL = new Set(['ready', 'broken', 'failed', 'pruned', 'merged']);
 const id6 = () => Math.random().toString(36).slice(2, 8);
 
 export class GameError extends Error {}
@@ -15,6 +15,7 @@ export class GameError extends Error {}
 export function createGame({
   orch,
   file = path.resolve('state/room.json'),
+  previewDir = path.resolve(process.env.PREVIEW_DIR || 'state/previews'),
   durations = { submit: 60, review: 0 },           // seconds; 0 = host advances by hand
   winners = Infinity,                                // ideas built per round (all, per SCOPE §8c)
   onChange = () => {},
@@ -23,7 +24,32 @@ export function createGame({
 }) {
   let room = load() ?? newRoom();
   let timer = null;
+  publishTrunk();
   save();
+
+  /** The live app at /preview/main/ is the current trunk's build (no PR merge agent yet). */
+  function publishTrunk() {
+    const src = path.join(previewDir, room.parentId);
+    if (room.parentId === 'main' || !fs.existsSync(path.join(src, 'index.html'))) return;
+    const dst = path.join(previewDir, 'main');
+    fs.rmSync(dst, { recursive: true, force: true });
+    fs.cpSync(src, dst, { recursive: true });
+  }
+
+  /** Builds are done: the best one becomes the live app and the base for the next round. */
+  function enterMerge() {
+    closeRound();
+    publishTrunk();
+    const kept = room.nodes[room.parentId];
+    room.merge = {
+      status: 'done',
+      round: room.round,
+      current: kept?.id,
+      previewUrl: '/preview/main/',
+      summary: kept && kept.id !== 'main' ? `"${kept.prompt}" by ${kept.playerName} is now live` : 'No build passed this round',
+    };
+    setPhase('merge', durations.review);
+  }
 
   function newRoom() {
     const code = Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join('');
@@ -92,10 +118,9 @@ export function createGame({
         break;
       case 'build':
         if (roundNodes().some((n) => !FINAL.has(n.status))) throw new GameError('builds are still running');
-        setPhase('merge', durations.review);
+        enterMerge();
         break;
       case 'merge':
-        closeRound();
         room.round += 1;
         setPhase('submit', durations.submit);
         break;
@@ -128,7 +153,7 @@ export function createGame({
       .catch((err) => apply(node.id, { type: 'status', nodeId: node.id, status: 'failed', error: err.message }))
       .finally(() => {
         if (room.phase === 'build' && roundNodes().every((n) => FINAL.has(n.status))) {
-          setPhase('merge', durations.review);
+          enterMerge();
           save();
         }
       });
@@ -162,13 +187,12 @@ export function createGame({
     const kept = [...nodes].sort((a, b) => score(b) - score(a))[0];
     if (kept.status === 'failed') return; // nothing usable: stay on the current trunk
     room.parentId = kept.id;
+    kept.status = 'merged';
     remember(`Round ${room.round}: "${kept.prompt}" by ${kept.playerName} was kept and became the new trunk (${kept.keepVoterIds?.length ?? 0} keep votes, node ${kept.id}).`, kept.id);
     for (const n of nodes) {
       if (n.id === kept.id) continue;
-      const why = n.status === 'ready' ? `lost the keep vote to "${kept.prompt}"` : `was pruned because it ${n.status === 'broken' ? 'broke the app' : 'failed to build'}`;
-      n.status = 'pruned';
+      const why = n.status === 'ready' ? `built fine but "${kept.prompt}" was picked as the live app` : `was not used because it ${n.status === 'broken' ? 'broke the build' : 'failed to build'}`;
       remember(`Round ${room.round}: "${n.prompt}" by ${n.playerName} ${why} (node ${n.id}).`, n.id);
-      orch.pause(n.id).catch(() => {});
     }
   }
 
@@ -264,6 +288,7 @@ export function createGame({
     /** The starting app (playground main) was built: give the trunk its preview. */
     setMain({ previewUrl, commitSha }) {
       Object.assign(room.nodes.main, { previewUrl, commitSha, paused: false });
+      publishTrunk(); // the local build of main just overwrote /preview/main/; put the trunk back
       onNode(room.nodes.main);
       save();
     },

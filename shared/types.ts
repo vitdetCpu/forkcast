@@ -6,7 +6,7 @@ export type NodeStatus =
   | 'queued' | 'building' | 'scanning' | 'ready'
   | 'broken'   // built, but the app failed its health check (amber)
   | 'failed'   // agent error or timeout
-  | 'pruned';
+  | 'pruned' | 'merged'; // merged = picked as the live app (/preview/main/)
 export type Counts = { high: number; medium: number; low: number };
 
 export interface Room {
