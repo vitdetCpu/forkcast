@@ -1,0 +1,13 @@
+{
+  "name": "forkcast",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "spike": "node spike.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "novita-sandbox": "^2.1.6"
+  }
+}

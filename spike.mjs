@@ -1,0 +1,299 @@
+// Forkcast spike: build ONE branch end to end in a Novita sandbox.
+// Usage: node spike.mjs "Add a dark mode toggle"
+// Env (.env): NOVITA_API_KEY, SNYK_TOKEN, GH_PAT, PLAYGROUND_REPO (owner/name)
+// Optional:   NOVITA_MODEL, USE_ANTHROPIC=1 + ANTHROPIC_API_KEY, PARENT (sha or branch), KILL=1
+
+import 'dotenv/config';
+import fs from 'node:fs';
+import { Sandbox } from 'novita-sandbox';
+
+const REPO = need('PLAYGROUND_REPO');
+need('NOVITA_API_KEY');
+const PROMPT = process.argv.slice(2).join(' ') || 'Add a dark mode toggle in the top right corner';
+const PARENT = process.env.PARENT || 'main';
+const MODEL = process.env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct';
+const NODE_ID = Math.random().toString(36).slice(2, 8);
+const BRANCH = `node/${NODE_ID}`;
+const APP = '/home/user/app';
+
+const RULES = [
+  'You are editing a small Express guestbook app in this folder.',
+  'Make the smallest change that fully implements the request.',
+  'Keep `node server.js` working on process.env.PORT.',
+  'Do not touch .git, .claude, .entire or CLAUDE.md. Do not commit or push.',
+  'Finish in under 10 edits.',
+].join(' ');
+
+// Every command gets this PATH so globally installed CLIs are found.
+const P = 'export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$HOME/bin:$HOME/.entire/bin:$PATH"; ';
+
+const t0 = Date.now();
+const lap = (msg) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s] ${msg}`);
+
+function need(key) {
+  if (!process.env[key]) {
+    console.error(`Missing ${key} in .env`);
+    process.exit(1);
+  }
+  return process.env[key];
+}
+
+// Run a shell command. Non-zero exit throws unless allowFail is set.
+async function sh(sbx, cmd, { envs = {}, cwd = APP, timeoutMs = 120_000, onStdout, allowFail = false } = {}) {
+  try {
+    return await sbx.commands.run(P + cmd, { envs, cwd, timeoutMs, onStdout });
+  } catch (err) {
+    if (allowFail && err && err.exitCode !== undefined) return err;
+    throw err;
+  }
+}
+
+const SETUP = `
+set -e
+if ! command -v node >/dev/null; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - >/dev/null
+  sudo apt-get install -y nodejs >/dev/null
+fi
+mkdir -p $HOME/.npm-global && npm config set prefix $HOME/.npm-global
+npm i -g @anthropic-ai/claude-code snyk >/dev/null 2>&1
+curl -fsSL https://entire.io/install.sh | bash >/dev/null 2>&1 || echo "WARN entire install failed"
+git config --global user.email forkcast@example.com
+git config --global user.name Forkcast
+git clone -q https://github.com/${REPO}.git ${APP}
+cd ${APP} && npm install --silent
+echo "node $(node -v) | claude $(claude --version 2>/dev/null) | snyk $(snyk --version 2>/dev/null) | entire $(command -v entire || echo MISSING)"
+`;
+
+function describe(tool) {
+  const i = tool.input || {};
+  const file = i.file_path || i.path || i.notebook_path;
+  if (file) return `${tool.name} ${String(file).replace(APP + '/', '')}`;
+  if (i.command) return `${tool.name} $ ${String(i.command).slice(0, 70)}`;
+  if (i.pattern) return `${tool.name} ${i.pattern}`;
+  return tool.name;
+}
+
+function parseSarif(text) {
+  try {
+    const sarif = JSON.parse(text);
+    const results = sarif.runs?.[0]?.results || [];
+    const sev = { error: 'high', warning: 'medium', note: 'low' };
+    return results.map((r) => {
+      const loc = r.locations?.[0]?.physicalLocation;
+      return {
+        source: 'code',
+        severity: sev[r.level] || 'low',
+        title: r.message?.text?.slice(0, 140) || r.ruleId,
+        rule: r.ruleId,
+        file: loc?.artifactLocation?.uri,
+        line: loc?.region?.startLine,
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+function parseOss(text) {
+  try {
+    const j = JSON.parse(text);
+    const seen = new Set();
+    return (j.vulnerabilities || [])
+      .filter((v) => !seen.has(v.id) && seen.add(v.id))
+      .map((v) => ({
+        source: 'deps',
+        severity: v.severity === 'critical' ? 'high' : v.severity,
+        title: `${v.title} in ${v.packageName}@${v.version}`,
+        rule: v.id,
+      }));
+  } catch {
+    return null;
+  }
+}
+
+async function main() {
+  lap(`node ${NODE_ID}: "${PROMPT}"`);
+  lap(`model: ${process.env.USE_ANTHROPIC === '1' ? 'Anthropic API' : MODEL}`);
+
+  // 1. Create the sandbox. No secrets at creation time.
+  const sbx = await Sandbox.create('base', { timeoutMs: 30 * 60_000, metadata: { nodeId: NODE_ID } });
+  lap(`sandbox ${sbx.sandboxId} created`);
+
+  try {
+    // Setup: replaced by a prebaked template later.
+    const setup = await sh(sbx, SETUP, { cwd: '/home/user', timeoutMs: 300_000 });
+    lap(`setup done: ${setup.stdout.trim().split('\n').pop()}`);
+
+    // 2. Check out the parent on a new branch.
+    await sh(sbx, `git checkout -q -b ${BRANCH} ${PARENT}`);
+    lap(`on ${BRANCH} from ${PARENT}`);
+
+    // Entire: install hooks for Claude Code. Non-fatal while we learn its behaviour.
+    const en = await sh(sbx, 'entire enable --agent claude-code --skip-push-sessions --telemetry=false', { allowFail: true, timeoutMs: 60_000 });
+    lap(`entire enable exit ${en.exitCode}: ${(en.stdout + en.stderr).trim().split('\n').slice(-1)[0] || ''}`);
+
+    // 3. Run the agent. Prompt and rules go in env vars to avoid shell quoting problems.
+    const agentEnv =
+      process.env.USE_ANTHROPIC === '1'
+        ? { ANTHROPIC_API_KEY: need('ANTHROPIC_API_KEY') }
+        : {
+            ANTHROPIC_BASE_URL: 'https://api.novita.ai/anthropic',
+            ANTHROPIC_AUTH_TOKEN: process.env.NOVITA_API_KEY,
+            ANTHROPIC_MODEL: MODEL,
+            ANTHROPIC_SMALL_FAST_MODEL: MODEL,
+            ANTHROPIC_DEFAULT_HAIKU_MODEL: MODEL,
+          };
+    const steps = [];
+    let buf = '';
+    let summary = null;
+    let sessionId = null;
+    const onStdout = (chunk) => {
+      buf += chunk;
+      let nl;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith('{')) continue;
+        let ev;
+        try { ev = JSON.parse(line); } catch { continue; }
+        if (ev.type === 'system' && ev.session_id) sessionId = ev.session_id;
+        if (ev.type === 'assistant') {
+          for (const c of ev.message?.content || []) {
+            if (c.type !== 'tool_use') continue;
+            const step = { tool: c.name, file: c.input?.file_path?.replace(APP + '/', ''), summary: describe(c), input: c.input };
+            steps.push(step);
+            lap(`  agent: ${step.summary}`);
+          }
+        }
+        if (ev.type === 'result') summary = ev;
+      }
+    };
+    const agentStart = Date.now();
+    const agent = await sh(
+      sbx,
+      'claude -p "$FORKCAST_PROMPT" --append-system-prompt "$FORKCAST_RULES" --dangerously-skip-permissions --max-turns 25 --output-format stream-json --verbose',
+      {
+        envs: { ...agentEnv, FORKCAST_PROMPT: PROMPT, FORKCAST_RULES: RULES, IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+        timeoutMs: 240_000,
+        onStdout,
+        allowFail: true,
+      },
+    );
+    const agentSecs = ((Date.now() - agentStart) / 1000).toFixed(1);
+    if (agent.exitCode !== 0) lap(`agent exit ${agent.exitCode}: ${agent.stderr?.slice(-400)}`);
+    lap(`agent finished in ${agentSecs}s, ${steps.length} tool calls, turns ${summary?.num_turns ?? '?'}`);
+
+    // 4. Commit. Entire's hooks attach the session to this commit.
+    await sh(sbx, 'git add -A && git commit -q -m "forkcast $NODE_ID: $FORKCAST_PROMPT"', {
+      envs: { NODE_ID, FORKCAST_PROMPT: PROMPT.slice(0, 200) },
+      allowFail: true,
+    });
+    const sha = (await sh(sbx, 'git rev-parse HEAD')).stdout.trim();
+    const diff = (await sh(sbx, `git diff --stat ${PARENT} HEAD`, { allowFail: true })).stdout.trim();
+    lap(`commit ${sha.slice(0, 8)}\n${diff}`);
+
+    // 5. Provenance from Entire. Print help too, so we learn its real flags.
+    const status = await sh(sbx, 'entire status', { allowFail: true });
+    const explain = await sh(sbx, 'entire explain', { allowFail: true, timeoutMs: 60_000 });
+    const explainHelp = await sh(sbx, 'entire explain --help', { allowFail: true });
+    lap(`entire status:\n${(status.stdout || status.stderr).trim()}`);
+    lap(`entire explain (exit ${explain.exitCode}):\n${(explain.stdout || explain.stderr).slice(0, 1500)}`);
+
+    // 6. Scan code and dependencies at the same time. Exit code 1 means issues found.
+    await sh(sbx, 'npm install --silent', { allowFail: true, timeoutMs: 120_000 });
+    const snykEnv = { envs: { SNYK_TOKEN: process.env.SNYK_TOKEN || '' }, allowFail: true, timeoutMs: 180_000 };
+    const [code, oss] = await Promise.all([
+      sh(sbx, 'snyk code test --json', snykEnv),
+      sh(sbx, 'snyk test --json', snykEnv),
+    ]);
+    const codeIssues = parseSarif(code.stdout);
+    const ossIssues = parseOss(oss.stdout);
+    if (!codeIssues) lap(`snyk code failed (exit ${code.exitCode}): ${(code.stdout || code.stderr).slice(0, 300)}`);
+    if (!ossIssues) lap(`snyk test failed (exit ${oss.exitCode}): ${(oss.stdout || oss.stderr).slice(0, 300)}`);
+    const issues = [...(codeIssues || []), ...(ossIssues || [])];
+
+    // 7. Blame: last agent step that touched the flagged file.
+    for (const issue of issues) {
+      if (!issue.file) continue;
+      const idx = steps.findLastIndex((s) => s.file && (s.file === issue.file || s.file.endsWith(issue.file)));
+      if (idx >= 0) issue.blame = { stepIndex: idx, summary: steps[idx].summary };
+    }
+    const count = (src) => ({
+      high: issues.filter((i) => i.source === src && i.severity === 'high').length,
+      medium: issues.filter((i) => i.source === src && i.severity === 'medium').length,
+      low: issues.filter((i) => i.source === src && i.severity === 'low').length,
+    });
+    const snyk = { code: count('code'), deps: count('deps'), issues };
+    lap(`snyk: code ${JSON.stringify(snyk.code)} deps ${JSON.stringify(snyk.deps)}`);
+    for (const i of issues) lap(`  ${i.severity.toUpperCase()} [${i.source}] ${i.title}${i.file ? ` (${i.file}:${i.line})` : ''}${i.blame ? `  <- ${i.blame.summary}` : ''}`);
+
+    // 8. Push the branch. Token lives only in this command's env.
+    if (process.env.GH_PAT) {
+      const push = await sh(sbx, `git push -q "https://x-access-token:$GH_PAT@github.com/${REPO}.git" ${BRANCH}`, {
+        envs: { GH_PAT: process.env.GH_PAT },
+        allowFail: true,
+      });
+      lap(push.exitCode === 0 ? `pushed ${BRANCH}` : `push failed: ${push.stderr?.slice(0, 200)}`);
+    }
+
+    // 9. Start the app with an empty environment so no key can leak through it.
+    await sbx.commands.run(P + 'env -i PATH="$PATH" HOME="$HOME" PORT=3000 node server.js > /tmp/app.log 2>&1', {
+      cwd: APP,
+      background: true,
+    });
+    const previewUrl = `https://${sbx.getHost(3000)}`;
+    let healthy = false;
+    for (let i = 0; i < 15 && !healthy; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try { healthy = (await fetch(previewUrl)).ok; } catch {}
+    }
+    if (!healthy) {
+      const log = await sh(sbx, 'tail -20 /tmp/app.log', { allowFail: true });
+      lap(`app NOT healthy. /tmp/app.log:\n${log.stdout}`);
+    }
+
+    const status2 = !healthy ? 'broken' : snyk.code.high + snyk.deps.high > 0 ? 'red' : snyk.code.medium + snyk.deps.medium > 0 ? 'amber' : 'green';
+    const result = {
+      nodeId: NODE_ID,
+      prompt: PROMPT,
+      parent: PARENT,
+      branch: BRANCH,
+      commitSha: sha,
+      sandboxId: sbx.sandboxId,
+      previewUrl,
+      healthy,
+      color: status2,
+      model: process.env.USE_ANTHROPIC === '1' ? 'anthropic' : MODEL,
+      agentSeconds: Number(agentSecs),
+      totalSeconds: Number(((Date.now() - t0) / 1000).toFixed(1)),
+      snyk,
+      provenance: {
+        sessionId,
+        turns: summary?.num_turns,
+        costUsd: summary?.total_cost_usd,
+        filesChanged: [...new Set(steps.map((s) => s.file).filter(Boolean))],
+        steps: steps.map(({ tool, file, summary }) => ({ tool, file, summary })),
+        explain: (explain.stdout || explain.stderr || '').slice(0, 20_000),
+        explainHelp: (explainHelp.stdout || explainHelp.stderr || '').slice(0, 5_000),
+      },
+    };
+    fs.mkdirSync('runs', { recursive: true });
+    fs.writeFileSync(`runs/${NODE_ID}.json`, JSON.stringify(result, null, 2));
+
+    console.log('\n================ RESULT ================');
+    console.log(`color:    ${status2.toUpperCase()}`);
+    console.log(`preview:  ${previewUrl}`);
+    console.log(`agent:    ${agentSecs}s   total: ${result.totalSeconds}s`);
+    console.log(`saved:    runs/${NODE_ID}.json  (reuse it as mock data)`);
+    console.log(`sandbox:  ${sbx.sandboxId} (alive 30 min${process.env.KILL === '1' ? ', killing now' : ''})`);
+    console.log(`parent for next run: PARENT=${sha}`);
+  } finally {
+    if (process.env.KILL === '1') await sbx.kill();
+  }
+}
+
+main().catch((err) => {
+  console.error('\nSPIKE FAILED:', err?.message || err);
+  if (err?.stderr) console.error(err.stderr.slice(-1000));
+  process.exit(1);
+});
