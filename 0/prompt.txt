@@ -1,0 +1,12 @@
+You are building Sean's part of Forkcast in /Users/seanchiu/Desktop/forkcast (branch main; work only in this checkout, no worktrees). First read CLAUDE.md, SCOPE.md (especially sections 2-4 and 8c, the latest decisions) and WORK.md (Sean's tasks S1-S8). Then git fetch and merge origin/main.
+
+Latest plan: every request is built (no vote phase), each build becomes a PR, Luxor Code Reviewer reviews each PR, a main agent merges them all. Big screen is a PR board of working agents, then the merge view. React apps only; previews are static builds served by the game server behind one ngrok tunnel. Vidit owns server/ and shared/types.ts; his server and types still use vote/review/pruned. Do not edit his folders or shared/types.ts; if you need a contract change, write it down for Sean to send Vidit.
+
+Build in this order, committing small and often (each commit is an Entire checkpoint; never put keys or personal data in the session):
+1. S2: web/ as Vite + React (no React Flow), routes /screen (projector) and / (phone), driven by a mock Room fixture so it runs without the server. Add a mock that already has PR-style data (prUrl, review findings, merged status) as local view types in web/, mapped from the shared Room.
+2. S3: big screen lobby (QR with the join URL, 4-letter room code, players) and submit (countdown, live submissions).
+3. S6: phone flow: join with name, submit with example chips, your request's progress with any 🧠 line, then a preview link.
+4. S4: PR board during build: one card per request with player name, prompt, live ticker, status colour, 🧠 memory lines, PR number when ready; then the merge view.
+5. S5: card detail: preview iframe, Snyk issues with blame, Luxor review findings, Why it did this (recalled memories with source).
+6. S7: Ask Forkcast box (POST /api/ask).
+Screens are for a projector: dark theme, high contrast, nothing under about 20px, no raw logs or JSON. Use the run skill or a browser to check each screen renders before committing. Stop after step 4 and report to Sean with screenshots, unless he says to keep going. S1 (Luxor adapter, orchestrator/sandboxes/luxor.mjs) waits until LUXOR_API_KEY is in .env.local; do not start it before then.
