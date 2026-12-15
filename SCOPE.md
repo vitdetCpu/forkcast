@@ -140,7 +140,7 @@ To make it look good on stage:
 - **Decision checkpoint for the demo:** the switch to Daytona. The adapter is committed in a tracked session, and its `explain` excerpt goes into Cognee as `data/checkpoint_<id>.md` for Ask Forkcast.
 - **Seed data** so memory is not empty before round 1: the checkpoint excerpt, plus a short house-rules note for the guestbook (style, ideas that broke before).
 - **Restart demo at the tables, not only on stage.** Play two rounds before 4:30, restart Forkcast, show a 🧠 recall at the table.
-- **Repo:** Vidit is granting admin access so we can make it public and mirror it on Entire.
+- **Repo:** Vidit (owner) makes it public and mirrors it on Entire.
 - **Bonuses:** ontology file and memory isolation per room: yes. Entire Trail: only if time after 4:00.
 
 ## 9. Out of scope
