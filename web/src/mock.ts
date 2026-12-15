@@ -262,3 +262,51 @@ export function mockRoom(phase: ViewPhase, t: number): MockRoom {
 
 export const MOCK_PHASES: ViewPhase[] = ['lobby', 'submit', 'build', 'merge'];
 export const MOCK_PLAYERS = PLAYERS;
+
+// ---- Ask Forkcast (S7) sample answers, used by ?mock and when the game server is not running ----
+
+const DECISION_CHECKPOINT = '01MA1ZK3W8QH5RT2VX9ND4BM7C'; // sample: the "switch to Luxor" decision
+
+export function mockAnswer(question: string): { answer: string; sources: Memory[] } {
+  const q = question.toLowerCase();
+  if (/reaction|emoji/.test(q)) {
+    return {
+      answer: 'Tomás asked for emoji reactions in round 3. The agent edited seed.json and the build broke, so it never merged. A later round kept reactions in their own component and left the seed file alone.',
+      sources: [
+        { text: 'Emoji reactions broke the build by editing seed.json.', source: 'round', ref: 'r3-m4c8' },
+        { text: 'Seed messages are read once at build time; a bad seed.json breaks the whole build.', source: 'checkpoint', ref: '01M9XNKACT9PMB1JJCY5RGV1HS' },
+      ],
+    };
+  }
+  if (/dark|theme/.test(q)) {
+    return {
+      answer: 'Dark mode broke the sign form in round 1 because the styles were global. When Priya asked again in round 3, the agent recalled that and scoped the theme to body.dark.',
+      sources: [
+        { text: 'Round 1 dark mode broke the form styles. Scope CSS to the page body.', source: 'round', ref: 'r1-4hd9' },
+        { text: 'The theme lives in CSS variables on :root.', source: 'checkpoint', ref: '01M9XMKJT89KC4PNAX3R3XMY0V' },
+      ],
+    };
+  }
+  if (/xss|secur|snyk|markdown|safe/.test(q)) {
+    return {
+      answer: 'Snyk caught a cross-site scripting bug in the markdown build: message HTML went to the page unsanitized. The main agent sanitized it with DOMPurify before merging, and later agents recall that lesson.',
+      sources: [
+        { text: 'Cross-site scripting in src/Message.jsx, written by step 6.', source: 'snyk', ref: 'r3-x2p5' },
+        { text: 'Merged after sanitizing with DOMPurify.', source: 'round', ref: 'r3-merge' },
+      ],
+    };
+  }
+  return {
+    answer: 'The builds moved to Luxor sandboxes in one tracked session: each agent builds in its own sandbox, and the game server hosts the built app, so every preview works through one link.',
+    sources: [
+      { text: 'Decision: switch build sandboxes to Luxor, copy dist/ back, host previews on the game server.', source: 'checkpoint', ref: DECISION_CHECKPOINT },
+    ],
+  };
+}
+
+export const ASK_EXAMPLES = [
+  'Why does the guestbook have reactions?',
+  'Why is dark mode scoped to the body?',
+  'What did Snyk catch?',
+  'Why Luxor?',
+];

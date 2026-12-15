@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import type { Room, Memory } from '../../shared/types';
 import { toView, type ViewRoom, type ViewPhase } from './view';
-import { mockRoom, MOCK_PHASES } from './mock';
+import { mockRoom, mockAnswer, MOCK_PHASES } from './mock';
 
 export interface Info { code: string; joinUrl: string }
-export interface Ack { ok: boolean; error?: string; playerId?: string; answer?: string; sources?: Memory[] }
+export interface Ack { ok: boolean; error?: string; playerId?: string; answer?: string; sources?: Memory[]; sample?: boolean }
 
 const params = new URLSearchParams(location.search);
 const mockParam = params.get('mock');
@@ -51,14 +51,18 @@ function useLiveRoom() {
     join: (name: string, playerId?: string) => call('join', { name, playerId, code: room?.code }),
     submit: (text: string) => call('submit', { text }),
     ask: async (question: string): Promise<Ack> => {
+      let res: Response;
       try {
-        const res = await fetch('/api/ask', {
+        res = await fetch('/api/ask', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }),
         });
-        return await res.json();
       } catch {
-        return { ok: false, error: 'The game did not answer' };
+        return { ok: true, sample: true, ...mockAnswer(question) }; // no server at all
       }
+      // Vite's proxy answers 5xx (or HTML) when the game server is down: fall back to the sample answer.
+      const body = await res.json().catch(() => null);
+      if (!body || typeof body !== 'object') return { ok: true, sample: true, ...mockAnswer(question) };
+      return body as Ack;
     },
   };
 }
@@ -99,15 +103,7 @@ function useMockRoom(start: ViewPhase) {
     },
     submit: (_text: string) => ok(),
     ask: (question: string) =>
-      ok({
-        answer: /reaction|emoji/i.test(question)
-          ? 'Tomás asked for emoji reactions in round 3. The build broke on seed.json, so it was not merged. Round 4 should keep reactions in their own component.'
-          : 'Priya asked for dark mode in round 3. Round 1 dark mode broke the form styles, so the agent scoped the theme to body.dark.',
-        sources: [
-          { text: 'Round 1 dark mode broke the form styles.', source: 'round', ref: 'r1-4hd9' },
-          { text: 'Theme lives in CSS variables on :root.', source: 'checkpoint', ref: '8a1c3e' },
-        ],
-      }),
+      new Promise<Ack>((r) => setTimeout(() => r({ ok: true, ...mockAnswer(question) }), 900)),
   };
 }
 

@@ -7,6 +7,7 @@ import { Submit } from './Submit';
 import { Board } from './Board';
 import { Merge } from './Merge';
 import { CardDetail } from './CardDetail';
+import { Ask } from './Ask';
 
 const PHASE_LABEL: Record<ViewPhase, string> = {
   lobby: 'Join the game', submit: 'Ideas', build: 'Building', merge: 'Merging',
@@ -18,16 +19,19 @@ export function Screen() {
   const left = useSecondsLeft(room?.phaseEndsAt ?? null);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = (c: Card) => setOpenId(c.id);
+  const [asking, setAsking] = useState(false);
+  const canAsk = room?.phase === 'lobby' || room?.phase === 'merge';
 
   // Host advances with → or N (keyboard on the demo laptop).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input, textarea') || openId) return;
+      if ((e.target as HTMLElement)?.closest('input, textarea') || openId || asking) return;
       if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'n') api.next();
+      if (canAsk && (e.key.toLowerCase() === 'a' || e.key === '?')) { e.preventDefault(); setAsking(true); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [api, openId]);
+  }, [api, openId, asking, canAsk]);
 
   if (!room) {
     return <div className="screen"><div className="connecting">{connected ? 'Loading the room…' : 'Connecting to the game…'}</div></div>;
@@ -63,9 +67,11 @@ export function Screen() {
         <span className="spacer" />
         {api.mock && <span className="mock-tag">Mock room</span>}
         {!connected && <span className="mock-tag">Reconnecting…</span>}
+        {canAsk && <button className="ask-open" onClick={() => setAsking(true)}>🧠 Ask Forkcast</button>}
         <button className="host-next" onClick={() => api.next()}>Next ▸</button>
       </footer>
 
+      {asking && canAsk && <Ask ask={api.ask} onClose={() => setAsking(false)} />}
       {openCard && <CardDetail card={openCard} onClose={() => setOpenId(null)} />}
     </div>
   );
