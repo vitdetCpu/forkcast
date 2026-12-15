@@ -14,8 +14,11 @@
 //                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order
 //                unless USE_ANTHROPIC=1.
 //   MAX_LIVE_SANDBOXES (default 8; Vercel Hobby allows 10 at once)
+//   MEMORY = file (default, data/memory.jsonl) | cognee (COGNEE_URL) | none. Or pass opts.memory ({ recall, remember, add }).
 
 import { runBuild, prepareSandbox, startApp, sandboxName, branchName } from './pipeline.mjs';
+import { createFileMemory } from './memory/file.mjs';
+import { createCogneeMemory } from './memory/cognee.mjs';
 
 const PREFIX = 'fc-';
 const MIN_AGE_TO_EVICT_MS = 3 * 60_000; // never evict a sandbox that may still be building elsewhere
@@ -55,8 +58,16 @@ function required(env, key) {
   return env[key];
 }
 
+function memoryFor(env, given) {
+  if (given !== undefined) return given;
+  if (env.MEMORY === 'none') return null;
+  if (env.MEMORY === 'cognee') return createCogneeMemory({ url: env.COGNEE_URL, dataset: env.COGNEE_DATASET });
+  return createFileMemory();
+}
+
 /**
  * @param {{ env?: Record<string, string|undefined>, sandbox?: 'vercel'|'local',
+ *           memory?: { recall: Function, remember: Function, add?: Function } | null,
  *           onEvict?: (nodeId: string) => void|Promise<void> }} [opts]
  * @returns {import('../shared/types').Orchestrator & { config: object }}
  */
@@ -71,6 +82,7 @@ export function createOrchestrator(opts = {}) {
     sandboxTimeoutMs: 30 * 60_000,
     agentTimeoutMs: 240_000,
     maxLive: Number(env.MAX_LIVE_SANDBOXES || 8),
+    memory: memoryFor(env, opts.memory),
     ...agentConfig(env),
   };
   const building = new Set();
@@ -99,22 +111,29 @@ export function createOrchestrator(opts = {}) {
   }
 
   return {
-    config: { sandbox: kind, model: cfg.modelLabel, repo: cfg.repo, maxLive: cfg.maxLive },
+    config: { sandbox: kind, model: cfg.modelLabel, repo: cfg.repo, maxLive: cfg.maxLive, memory: cfg.memory?.kind ?? 'none' },
+
+    /** Team memory, for the game server to record outcomes (won / pruned) and answer questions. */
+    memory: cfg.memory,
 
     /** Resolves when done (never rejects): failures are emitted as status 'failed'. Returns the run record. */
     async build(job, emit) {
       building.add(job.nodeId);
+      let record;
       try {
         await makeRoom();
-        return await runBuild({ Sandbox: await Sandbox(), cfg, job, emit });
+        record = await runBuild({ Sandbox: await Sandbox(), cfg, job, emit });
       } catch (err) {
         emit({ type: 'tick', nodeId: job.nodeId, line: `build failed: ${err?.message || err}` });
         emit({ type: 'status', nodeId: job.nodeId, status: 'failed' });
         await stop(job.nodeId).catch(() => {});
-        return { nodeId: job.nodeId, failed: err?.message || String(err), error: err };
+        record = { nodeId: job.nodeId, prompt: job.prompt, failed: err?.message || String(err), error: err };
       } finally {
         building.delete(job.nodeId);
       }
+      // Every outcome teaches the team something, including failures.
+      await cfg.memory?.remember(record).catch((e) => emit({ type: 'tick', nodeId: job.nodeId, line: `memory write failed: ${e.message}` }));
+      return record;
     },
 
     /** Frees the node's sandbox. Its code stays on branch node/<id>, so resume can rebuild it. */

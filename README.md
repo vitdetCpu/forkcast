@@ -16,6 +16,8 @@ a `node/<id>` branch pushed there.
 | `orchestrator/pipeline.mjs` | One node build: sandbox, agent, commit, Entire provenance, Snyk scan, push, preview |
 | `orchestrator/parse.mjs` | Snyk and git diff parsing, blame, node color |
 | `orchestrator/sandboxes/` | Sandbox adapters: `vercel.mjs` (default) and `local.mjs` (Docker) |
+| `orchestrator/memory/` | Team memory: `cognee.mjs` (Cognee REST API) and `file.mjs` (local fallback) |
+| `scripts/cognee-up.sh` | Starts Cognee in Docker with AIsa models |
 | `shared/types.ts` | The contract between game server, clients and orchestrator. Tell your teammate before changing it. |
 | `spike.mjs` | Command-line wrapper to run builds by hand |
 | `sandbox/vercel-snapshot.mjs` | One-time: Vercel Sandbox snapshot with Snyk and Entire preinstalled |
@@ -42,6 +44,32 @@ only the node ID. `resume` rebuilds a fresh sandbox from the branch in about 6 s
 build or resume, the oldest idle sandboxes are stopped to stay under `MAX_LIVE_SANDBOXES`
 (default 8, since Vercel Hobby allows 10 at once). `onEvict(nodeId)` reports which ones.
 
+## Memory
+
+The agents share a team memory, so each round learns from the earlier ones.
+
+- **Before a build**, the orchestrator recalls memories related to the prompt, passes them to the
+  agent as "lessons from earlier rounds", and emits them as a `memory` event (the 🧠 lines).
+  The lesson the agent says it applied is saved in `provenance.memory.applied`.
+- **After every build**, including failures, it remembers what happened. A `round` memory says
+  whether it built and what it changed, a `snyk` memory records each new issue and the step
+  that wrote it, and a `checkpoint` memory records the node's Entire checkpoint.
+- The game server can add its own memories (winners, pruned forks) with
+  `orch.memory.add({ text, source, ref })`, and answer questions with `orch.memory.ask(question)`.
+
+`MEMORY=cognee` uses [Cognee](https://cognee.ai) through its REST API. Start it with
+`./scripts/cognee-up.sh`, which runs `cognee/cognee:main` in Docker with AIsa's free
+`qwen3.7-flash` and `jina-embeddings-v3`. Memory lives in the `forkcast_cognee_storage` volume
+and survives restarts.
+
+- Recall uses `CHUNKS` search (about 1 s) and drops hits with a distance above
+  `COGNEE_MAX_DISTANCE` (0.42).
+- `ask` uses `GRAPH_COMPLETION` (about 15 s).
+- Writes run in the background, because cognify takes 30–40 s.
+- Every memory is also written to `data/memory.jsonl`, which is used if Cognee is down.
+
+`MEMORY=file` uses only `data/memory.jsonl` with keyword recall, and `MEMORY=none` turns memory off.
+
 ## Setup
 
 ```bash
@@ -61,6 +89,7 @@ node sandbox/vercel-snapshot.mjs             # once; put the printed id in .env
 | `USE_ANTHROPIC=1` + `ANTHROPIC_API_KEY` | Use Anthropic's API directly instead |
 | `VERCEL_SANDBOX_SNAPSHOT` | Snapshot id from `sandbox/vercel-snapshot.mjs` |
 | `SANDBOX` | `vercel` (default) or `local` |
+| `MEMORY` | `cognee`, `file` (default) or `none`. `COGNEE_URL` defaults to `http://localhost:8000`. |
 
 For local Docker sandboxes instead: `docker build -t forkcast-sandbox sandbox`, then `SANDBOX=local`.
 Previews are then only on `http://127.0.0.1:<port>`.

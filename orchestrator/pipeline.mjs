@@ -64,6 +64,17 @@ export async function prepareSandbox(Sandbox, cfg, nodeId, ref) {
   return { sbx, toolLine: setup.stdout.trim().split('\n').pop() };
 }
 
+/** Recall never blocks a build: errors or a slow memory service yield no memories. */
+async function recallSafely(memory, job) {
+  if (!memory) return [];
+  try {
+    const timeout = new Promise((r) => setTimeout(() => r([]), 15_000));
+    return (await Promise.race([memory.recall(job), timeout])) || [];
+  } catch {
+    return [];
+  }
+}
+
 export async function runBuild({ Sandbox, cfg, job, emit }) {
   const { nodeId, prompt } = job;
   const parent = job.parentSha || 'main';
@@ -77,6 +88,16 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
   tick(`sandbox ready in ${((Date.now() - t0) / 1000).toFixed(1)}s (${toolLine})`);
   await sh(sbx, `git checkout -q -b ${branch}`);
   await sh(sbx, 'entire enable --agent claude-code --skip-push-sessions --telemetry=false', { allowFail: true, timeoutMs: 60_000 });
+
+  // Recall what the team learned in earlier rounds and hand it to the agent.
+  const recalled = await recallSafely(cfg.memory, job);
+  if (recalled.length) {
+    emit({ type: 'memory', nodeId, recalled });
+    tick(`recalled ${recalled.length} memories`);
+  }
+  const rules = recalled.length
+    ? `${cfg.rules}\n\nLessons from earlier rounds of this team (apply any that are relevant to this change, and say in one line which lesson you applied):\n${recalled.map((m) => `- ${m.text}`).join('\n')}`
+    : cfg.rules;
 
   // Agent. Prompt and rules go in env vars to avoid shell quoting problems.
   const steps = [];
@@ -109,7 +130,7 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
     sbx,
     'claude -p "$FORKCAST_PROMPT" --append-system-prompt "$FORKCAST_RULES" --dangerously-skip-permissions --max-turns 25 --output-format stream-json --verbose',
     {
-      envs: { ...cfg.agentEnv, FORKCAST_PROMPT: prompt, FORKCAST_RULES: cfg.rules, IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+      envs: { ...cfg.agentEnv, FORKCAST_PROMPT: prompt, FORKCAST_RULES: rules, IS_SANDBOX: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
       timeoutMs: cfg.agentTimeoutMs,
       onStdout,
       allowFail: true,
@@ -194,6 +215,7 @@ export async function runBuild({ Sandbox, cfg, job, emit }) {
     steps,
     explain: (explainShort.stdout || explainShort.stderr || '').slice(0, 20_000),
     checkpointId: checkpoint?.checkpoint_id,
+    memory: { recalled, applied: summary?.result?.match(/^.*lesson.*$/im)?.[0]?.replace(/[*_`#>]/g, '').trim().slice(0, 300) },
     turns: summary?.num_turns,
     costUsd: summary?.total_cost_usd,
     agentSeconds,
