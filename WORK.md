@@ -14,10 +14,10 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 | # | Task | Done when | Status |
 |---|---|---|---|
 | V1 | Cognee memory: recall before each build, remember after | 🧠 memories arrive as `memory` events | ✅ done |
-| V2 | **Game server** in `server/`: Express + Socket.IO, one room, 4-letter code, phases `lobby → submit → vote → build → review`, timers, players, submissions, votes | Phones can join, submit and vote. Big screen sees phases change. | not started |
-| V3 | Server starts builds through `createOrchestrator()` for the top-voted ideas, folds `BuildEvent`s into `room.nodes` | Nodes appear and update live in `room` | not started |
-| V4 | Review outcome: record the kept fork (new trunk) and the pruned ones into memory (`improve`, the learning bonus) | Next round's recall mentions what won or lost | not started |
-| V5 | Ask Forkcast endpoint: question → Cognee recall over checkpoints and rounds → short answer with the checkpoint ID | `POST /api/ask` returns an answer citing a checkpoint | not started |
+| V2 | **Game server** in `server/`: Express + Socket.IO, one room, 4-letter code, phases `lobby → submit → vote → build → review`, timers, players, submissions, votes | Phones can join, submit and vote. Big screen sees phases change. | ✅ done (`npm run server`, `npm run server:mock`) |
+| V3 | Server starts builds through `createOrchestrator()` for the top-voted ideas, folds `BuildEvent`s into `room.nodes` | Nodes appear and update live in `room` | ✅ done |
+| V4 | Review outcome: record the kept fork (new trunk) and the pruned ones into memory (`improve`, the learning bonus) | Next round's recall mentions what won or lost | ✅ done |
+| V5 | Ask Forkcast endpoint: question → Cognee recall over checkpoints and rounds → short answer with the checkpoint ID | `POST /api/ask` returns an answer citing a checkpoint | ✅ done |
 | V6 | Memory quality: separate datasets per source (`rounds`, `checkpoints`, `security`), MCP server instead of REST (MCP bonus), isolation per room | Answers show which source they came from | not started |
 | V7 | Make sure the demo's recall comes from **Cognee**, not the file fallback (if the app works the same without Cognee, we're disqualified) | Demo with `MEMORY=cognee`, fallback only on errors | not started |
 | V8 | Make the repo public and mirror it on Entire (`entire repo mirror add`) | Repo visible on entire.io with checkpoints | not started |
