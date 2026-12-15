@@ -21,6 +21,7 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 | V6 | Memory quality: separate datasets per source (`rounds`, `checkpoints`, `security`), MCP server instead of REST (MCP bonus), isolation per room | Answers show which source they came from | not started |
 | V7 | Make sure the demo's recall comes from **Cognee**, not the file fallback (if the app works the same without Cognee, we're disqualified) | Demo with `MEMORY=cognee`, fallback only on errors | not started |
 | V8 | Make the repo public and mirror it on Entire (`entire repo mirror add`) | Repo visible on entire.io with checkpoints | not started |
+| V9 | **Plan change (SCOPE §8c), proposed by Sean:** drop the vote phase and build every submission; open a PR per build on the playground repo; add a merge phase where a main agent merges all PRs into `main` and resolves conflicts; record merge outcomes (clean / conflict and how it was resolved / broken) in memory instead of kept/pruned forks | A round ends with every request merged into `main`, and the next round's recall mentions a past conflict | needs Vidit's OK |
 
 ## Sean: sandboxes and screens
 
@@ -30,10 +31,10 @@ Deadline: **submit by 4:30 PM**. Table judging 4:45. Top 5 on stage 6:00.
 |---|---|---|---|
 | S1 | **Daytona adapter** `orchestrator/sandboxes/daytona.mjs`, same interface as `vercel.mjs`, plus a snapshot with Claude Code, Snyk and Entire. Commit it in a tracked session: **this is our demo decision checkpoint.** | `SANDBOX=daytona node spike.mjs "..."` gives a public preview URL | not started |
 | S2 | `web/` app: Vite + React, built and served by the game server. Two routes: `/screen` (projector) and `/` (phone). | Runs against a mock `Room` | not started |
-| S3 | **Big screen**: lobby (QR + room code + players), submit (countdown, live submissions), vote (cards, live counts) | Readable from the back of the room, nothing under ~20px | not started |
-| S4 | **Tree view** (React Flow): nodes with status colour, live ticker, 🧠 memory lines, pruned branches faded | Matches the build mock-up in SCOPE.md §4 | not started |
-| S5 | **Review panel**: click a node for preview iframe, Snyk issues with blame ("← written by step 4"), "Why it did this" (recalled memories with source) | All three visible for one node | not started |
-| S6 | **Phone**: join with name, submit with example chips, vote, your idea's progress (with 🧠 moment), try each fork and vote to keep | A full round playable from a phone | not started |
+| S3 | **Big screen**: lobby (QR + room code + players), submit (countdown, live submissions) | Readable from the back of the room, nothing under ~20px | not started |
+| S4 | **PR board**: one card per request with its working agent, status colour, live ticker, 🧠 memory lines, PR number when ready; then the merge view (PRs merging one by one, conflicts resolved) | Matches the build mock-up in SCOPE.md §4 | not started |
+| S5 | **Card detail**: click a card for preview iframe, Snyk issues with blame ("← written by step 4"), "Why it did this" (recalled memories with source) | All three visible for one node | not started |
+| S6 | **Phone**: join with name, submit with example chips, your request's progress (with 🧠 moment), link to its preview and then the merged app | A full round playable from a phone | not started |
 | S7 | Ask Forkcast box on the big screen (calls V5) | Answer with checkpoint ID on screen | not started |
 | S8 | Seed data in `data/`: the S1 decision checkpoint excerpt (`checkpoint_<id>.md`, ID on line 1) and a short house-rules note for the guestbook | Loaded into Cognee before round 1 | after S1 |
 
