@@ -9,7 +9,7 @@
 //
 // Config comes from env (or opts.env):
 //   PLAYGROUND_REPO (owner/name), GH_PAT, SNYK_TOKEN
-//   SANDBOX = vercel (default) | local
+//   SANDBOX = vercel (default) | luxor | local
 //   Agent model: AISA_API_KEY (+ AISA_MODEL), or USE_ANTHROPIC=1 + ANTHROPIC_API_KEY,
 //                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order
 //                unless USE_ANTHROPIC=1.
@@ -91,7 +91,7 @@ export function createOrchestrator(opts = {}) {
   };
   const building = new Set();
   let adapter;
-  const Sandbox = async () => (adapter ??= (await import(`./sandboxes/${kind === 'local' ? 'local' : 'vercel'}.mjs`)).Sandbox);
+  const Sandbox = async () => (adapter ??= (await import(`./sandboxes/${kind}.mjs`)).Sandbox);
 
   // Keep under the concurrent-sandbox limit by stopping the oldest idle node sandboxes.
   async function makeRoom() {
