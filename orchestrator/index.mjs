@@ -11,8 +11,8 @@
 //   PLAYGROUND_REPO (owner/name), GH_PAT, SNYK_TOKEN
 //   SANDBOX = vercel (default) | luxor | local
 //   Agent model: AISA_API_KEY (+ AISA_MODEL), or USE_ANTHROPIC=1 + ANTHROPIC_API_KEY,
-//                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order
-//                unless USE_ANTHROPIC=1.
+//                or NOVITA_API_KEY (+ NOVITA_MODEL). First one configured wins, in that order,
+//                unless USE_ANTHROPIC=1 or AGENT_PROVIDER=novita.
 //   MAX_LIVE_SANDBOXES (default 8; Vercel Hobby allows 10 at once)
 //   MEMORY = file (default, state/memory.jsonl) | cognee (COGNEE_URL) | none. Or pass opts.memory ({ recall, remember, add }).
 
@@ -37,7 +37,8 @@ function agentConfig(env) {
   if (env.USE_ANTHROPIC === '1') {
     return { modelLabel: 'anthropic', agentEnv: { ANTHROPIC_API_KEY: required(env, 'ANTHROPIC_API_KEY') } };
   }
-  const gateway = env.AISA_API_KEY
+  const preferNovita = env.AGENT_PROVIDER === 'novita' && env.NOVITA_API_KEY;
+  const gateway = env.AISA_API_KEY && !preferNovita
     ? { url: 'https://api.aisa.one', key: env.AISA_API_KEY, model: env.AISA_MODEL || 'qwen3.7-flash' } // free tier
     : env.NOVITA_API_KEY
       ? { url: 'https://api.novita.ai/anthropic', key: env.NOVITA_API_KEY, model: env.NOVITA_MODEL || 'qwen/qwen3-coder-480b-a35b-instruct' }
